@@ -43,6 +43,14 @@ export type BuildOrderOptions = {
     dryRun?: boolean
     /** Закрепить заказ за создавшим сотрудником (по умолчанию — да, если `createdById` задан). */
     assignToCreator?: boolean
+    /** Баллы и код друга. `verified` — списание подтверждено (код из Telegram / привязанный чат). */
+    loyalty?: {
+        spendPoints?: number | null
+        referralCode?: string | null
+        verified?: boolean
+        /** Чат Telegram, из которого оформлен заказ — туда придут статусы. */
+        chatId?: string | null
+    }
 }
 
 function normalizePhone(input: string): string {
@@ -143,6 +151,17 @@ export default factories.createCoreService('api::order.order', ({ strapi }) => (
 
         const client = await upsertClient(strapi, input, phone)
 
+        // Баллы и скидка «от друга» уменьшают сумму к оплате (без доставки, как и total).
+        const loyaltySvc = () => strapi.service('api::loyalty.loyalty') as any
+        let prep = { pointsUsed: 0, referralDiscount: 0, referrerId: null as number | null }
+        if (options.loyalty && (options.loyalty.spendPoints || options.loyalty.referralCode)) {
+            prep = await loyaltySvc().prepareOrder({
+                clientId: Number(client.id), total: Number(q.total),
+                spendPoints: options.loyalty.spendPoints, referralCode: options.loyalty.referralCode,
+                verified: !!options.loyalty.verified,
+            })
+        }
+
         const code = 'SP-' + Date.now().toString().slice(-6) + '-' + Math.floor(Math.random() * 90 + 10)
 
         const data: Record<string, any> = {
@@ -154,6 +173,10 @@ export default factories.createCoreService('api::order.order', ({ strapi }) => (
             deliverySlotAt: deliveryMethod === 'preorder' ? (input.deliverySlotAt || null) : null,
             comment: input.comment || null,
             ...totalsFromQuote(q),
+            total: Math.max(0, Number(q.total) - prep.pointsUsed - prep.referralDiscount),
+            pointsUsed: prep.pointsUsed,
+            referralDiscount: prep.referralDiscount,
+            telegramChatId: options.loyalty?.chatId ?? null,
             address: input.address ?? null,
             lat: input.lat ?? null,
             lng: input.lng ?? null,
@@ -190,6 +213,10 @@ export default factories.createCoreService('api::order.order', ({ strapi }) => (
             populate: { items: { populate: ['product'] }, client: true, request: true, employee: true } as any,
         })
         const orderId = Number((created as any).id)
+
+        if (prep.pointsUsed || prep.referrerId) {
+            await loyaltySvc().commitOrder(orderId, Number(client.id), prep, String((created as any).code))
+        }
 
         // Плоские записи order-discount — для отчётов. Пишем после создания заказа, вне транзакции
         // (при сбое получим неполные записи, но заказ целостен; критерий «неизменяемый снимок» выполнен).
@@ -251,6 +278,8 @@ export default factories.createCoreService('api::order.order', ({ strapi }) => (
             lng: input.lng ?? null,
             ...totalsFromQuote(q),
         }
+        // Списанные баллы и скидка «от друга» остаются за заказом и после правки состава.
+        next.total = Math.max(0, Number(q.total) - Number(before.pointsUsed || 0) - Number(before.referralDiscount || 0))
 
         // Что поменялось — для истории.
         const changed: string[] = []
@@ -352,6 +381,12 @@ export default factories.createCoreService('api::order.order', ({ strapi }) => (
                 publishedAt: new Date(),
             },
         })
+        // Лояльность: уведомления клиенту в Telegram, кешбэк, возврат баллов. Не мешает основной логике.
+        try {
+            await strapi.service('api::loyalty.loyalty').onOrderEvent(orderId, kind, payload)
+        } catch (e: any) {
+            strapi.log?.warn?.('[loyalty.onOrderEvent] ' + (e?.message || e))
+        }
         try {
             const bus = getRealtimeBus()
             if (kind === 'created') {

@@ -99,9 +99,23 @@ export default factories.createCoreController('api::order.order', ({ strapi }) =
                 lng: body.lng ?? body.client.lng,
             }
 
+            // Баллы списываются только с кодом из Telegram; код от друга — без подтверждения.
+            const loyaltyIn = (body?.loyalty || {}) as { spendPoints?: number; otp?: string; referralCode?: string }
+            const spendPoints = Math.max(0, Math.floor(Number(loyaltyIn.spendPoints) || 0))
+            const loyaltySvc = strapi.service('api::loyalty.loyalty') as any
+            if (spendPoints > 0 && !loyaltySvc.checkOtp(input.client.phone, String(loyaltyIn.otp || ''))) {
+                return ctx.badRequest('Неверный или просроченный код из Telegram', { fieldErrors: { otp: 'Неверный код' } })
+            }
+
             const created = await strapi.service('api::order.order').buildAndCreate(input, {
                 source: 'catalog',
+                loyalty: {
+                    spendPoints,
+                    referralCode: loyaltyIn.referralCode || null,
+                    verified: spendPoints > 0,
+                },
             })
+            if (spendPoints > 0) loyaltySvc.checkOtp(input.client.phone, String(loyaltyIn.otp || ''), true)
             ctx.body = { data: created }
         } catch (err: any) {
             if (err instanceof ApplicationError) {

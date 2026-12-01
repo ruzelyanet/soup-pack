@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppTopbar from '@/components/AppTopbar.vue'
 import ClientFormDialog from './ClientFormDialog.vue'
+import ClientLoyalty from './ClientLoyalty.vue'
 import {
     Clients, Orders,
     type Client, type ClientStats, type Order, type Transaction,
@@ -373,6 +374,9 @@ const chartOption = computed(() => ({
             </div>
 
         </div>
+
+        <!-- Баллы, Telegram, приглашения -->
+        <ClientLoyalty :document-id="client.documentId" />
 
         <!-- HISTORY -->
         <div class="bg-white rounded-3xl p-5 space-y-4">

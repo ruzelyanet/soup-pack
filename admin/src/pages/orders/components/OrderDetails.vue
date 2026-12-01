@@ -534,10 +534,28 @@ function markerClass(state: string): string {
                             </span>
                             <span class="font-semibold text-tomato-600">− {{ fmt(cartDiscount.amount) }}</span>
                         </div>
+                        <div v-if="Number((order as any).referralDiscount) > 0" class="flex justify-between text-sm">
+                            <span class="text-tomato-600">Скидка от друга (первый заказ)</span>
+                            <span class="font-semibold text-tomato-600">− {{ fmt(Number((order as any).referralDiscount)) }}</span>
+                        </div>
+                        <div v-if="Number((order as any).pointsUsed) > 0" class="flex justify-between text-sm">
+                            <span class="text-tomato-600">Оплачено баллами</span>
+                            <span class="font-semibold text-tomato-600">− {{ fmt(Number((order as any).pointsUsed)) }}</span>
+                        </div>
                         <div class="flex justify-between pt-1">
                             <span class="text-sm text-ink-500">Итого</span>
                             <span class="font-display font-extrabold">{{ fmt(Number(order.total)) }}</span>
                         </div>
+                        <div v-if="Number((order as any).pointsEarned) > 0" class="flex justify-between text-xs text-olive-600">
+                            <span>Начислено клиенту баллов</span>
+                            <span class="font-semibold">+ {{ Number((order as any).pointsEarned).toLocaleString('ru-RU') }}</span>
+                        </div>
+                    </div>
+                    <div v-if="(order as any).feedbackRating || (order as any).feedbackComment"
+                         class="mt-3 rounded-xl px-3 py-2 text-sm"
+                         :class="(order as any).feedbackRating === 'down' ? 'bg-tomato-500/10' : 'bg-olive-500/10'">
+                        <span class="font-semibold">Оценка клиента: {{ (order as any).feedbackRating === 'down' ? '👎' : '👍' }}</span>
+                        <div v-if="(order as any).feedbackComment" class="mt-0.5 whitespace-pre-line">{{ (order as any).feedbackComment }}</div>
                     </div>
                 </section>
 

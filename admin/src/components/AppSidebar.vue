@@ -61,6 +61,7 @@ const ALL: MenuGroup[] = [
             { to: '/transactions',  icon: 'pi-wallet',     label: 'Транзакции' },
             { to: '/clients',       icon: 'pi-users',      label: 'Клиенты',       roles: ['manager', 'duty'] },
             { to: '/discounts',     icon: 'pi-percentage', label: 'Скидки',        roles: ['manager'] },
+            { to: '/loyalty',       icon: 'pi-gift',       label: 'Лояльность',    roles: ['manager'] },
         ],
     },
     {

@@ -19,6 +19,7 @@ import { StrapiCatalog } from './catalog'
 import { DbSessionStore } from './session'
 import { StrapiPhotoStore, preloadSharp } from './photos'
 import { OrderAi, type AiConfig } from './ai'
+import { StrapiLoyalty } from './loyalty'
 
 const POLL_TIMEOUT_SEC = 30
 const SETTINGS_UID = 'api::request-setting.request-setting'
@@ -33,6 +34,7 @@ export type ShopBotStatus = {
 
 type Runner = {
     token: string
+    api: TelegramApi
     bot: ShopBot
     stop: () => Promise<void>
 }
@@ -43,6 +45,18 @@ let queue: Promise<void> = Promise.resolve()
 
 export function getShopBotStatus(): ShopBotStatus {
     return { ...status }
+}
+
+/** Сообщение клиенту от имени магазинного бота (статусы заказа, коды, напоминания).
+ *  false — бот не запущен или Telegram не принял (клиент заблокировал бота и т. п.). */
+export async function sendToChat(chatId: string | number, text: string, reply_markup?: any): Promise<boolean> {
+    if (!runner || status.state !== 'running') return false
+    try {
+        await runner.api.sendMessage(chatId, text, reply_markup ? { reply_markup } : {})
+        return true
+    } catch {
+        return false
+    }
 }
 
 /** Привести бота в соответствие с настройками. Вызовы сериализуются. */
@@ -126,6 +140,7 @@ function start(strapi: any, token: string, greeting: string, ai: OrderAi): Runne
         // file_id картинок — в БД, ключ с id бота (часть токена до двоеточия).
         photoStore: new StrapiPhotoStore(strapi, token.split(':')[0]),
         ai,
+        loyalty: new StrapiLoyalty(strapi),
     })
 
     const abort = new AbortController()
@@ -185,6 +200,7 @@ function start(strapi: any, token: string, greeting: string, ai: OrderAi): Runne
 
     return {
         token,
+        api,
         bot,
         stop: async () => {
             running = false

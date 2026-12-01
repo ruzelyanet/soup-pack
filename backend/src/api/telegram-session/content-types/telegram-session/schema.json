@@ -12,6 +12,7 @@
     "form":          { "type": "json" },
     "profile":       { "type": "json" },
     "lastOrderCode": { "type": "string" },
-    "ai":            { "type": "json" }
+    "ai":            { "type": "json" },
+    "awaiting":      { "type": "json" }
   }
 }

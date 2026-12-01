@@ -15,6 +15,13 @@
     "isWholesale":       { "type": "boolean", "default": false },
     "source":            { "type": "string" },
     "photo":             { "type": "media", "multiple": false, "allowedTypes": ["images"] },
-    "orders":            { "type": "relation", "relation": "oneToMany", "target": "api::order.order", "mappedBy": "client" }
+    "orders":            { "type": "relation", "relation": "oneToMany", "target": "api::order.order", "mappedBy": "client" },
+    "telegramChatId":    { "type": "string", "private": true },
+    "telegramLinkedAt":  { "type": "datetime" },
+    "referralCode":      { "type": "string", "unique": true },
+    "referredBy":        { "type": "relation", "relation": "manyToOne", "target": "api::client.client" },
+    "marketingOptOut":   { "type": "boolean", "default": false },
+    "lastReminderAt":    { "type": "datetime" },
+    "loyaltyEntries":    { "type": "relation", "relation": "oneToMany", "target": "api::loyalty-entry.loyalty-entry", "mappedBy": "client" }
   }
 }

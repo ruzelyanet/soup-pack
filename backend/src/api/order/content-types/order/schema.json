@@ -32,6 +32,13 @@
     "createdByEmployee": { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" },
     "request":       { "type": "relation", "relation": "oneToOne", "target": "api::request.request", "inversedBy": "order" },
     "transactions":  { "type": "relation", "relation": "oneToMany", "target": "api::transaction.transaction", "mappedBy": "order" },
-    "events":        { "type": "relation", "relation": "oneToMany", "target": "api::order-event.order-event", "mappedBy": "order" }
+    "events":        { "type": "relation", "relation": "oneToMany", "target": "api::order-event.order-event", "mappedBy": "order" },
+    "pointsUsed":        { "type": "integer", "default": 0 },
+    "referralDiscount":  { "type": "integer", "default": 0 },
+    "pointsEarned":      { "type": "integer", "default": 0 },
+    "telegramChatId":    { "type": "string", "private": true },
+    "feedbackRating":    { "type": "enumeration", "enum": ["up", "down"] },
+    "feedbackComment":   { "type": "text" },
+    "feedbackAt":        { "type": "datetime" }
   }
 }

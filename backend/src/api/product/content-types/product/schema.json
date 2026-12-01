@@ -15,6 +15,7 @@
     "image":       { "type": "media", "multiple": false, "allowedTypes": ["images"] },
     "gallery":     { "type": "media", "multiple": true, "allowedTypes": ["images"] },
     "category":    { "type": "relation", "relation": "manyToOne", "target": "api::category.category", "inversedBy": "products" },
-    "prices":      { "type": "relation", "relation": "oneToMany", "target": "api::price.price", "mappedBy": "product" }
+    "prices":      { "type": "relation", "relation": "oneToMany", "target": "api::price.price", "mappedBy": "product" },
+    "cookingMethod": { "type": "text" }
   }
 }

@@ -12,12 +12,14 @@ import { resolveLatLng, type LatLng } from './geo'
 import { compressForTelegram, MemoryPhotoStore, photoKey, type Compressed, type PhotoStore } from './photos'
 import type { PhotoSource } from './api'
 import { AiError, OrderAi, RateLimiter, type MenuItemForAi } from './ai'
+import type { CheckoutPreview, LoyaltyPort } from './loyalty'
 
 export const PAGE_SIZE = 5
 
 export const BTN = {
     categories: '📂 Категории',
     menu: '📋 Меню списком',
+    bonus: '🎁 Бонусы',
     cart: '🛒 Корзина',
     phone: '📞 Телефон',
     cancel: '✖ Отменить оформление',
@@ -29,6 +31,7 @@ export const COMMANDS = [
     { command: 'start', description: 'Главное меню' },
     { command: 'catalog', description: 'Категории' },
     { command: 'menu', description: 'Всё меню одним списком' },
+    { command: 'bonus', description: 'Баллы и приглашение друзей' },
     { command: 'cart', description: 'Корзина' },
     { command: 'phone', description: 'Телефон магазина' },
 ]
@@ -46,7 +49,7 @@ export const DEFAULT_GREETING =
 export const INPUT_PLACEHOLDER = 'Напишите сообщение…'
 
 const mainKeyboard: ReplyKeyboard = {
-    keyboard: [[{ text: BTN.categories }, { text: BTN.menu }], [{ text: BTN.cart }, { text: BTN.phone }]],
+    keyboard: [[{ text: BTN.categories }, { text: BTN.menu }], [{ text: BTN.cart }, { text: BTN.bonus }], [{ text: BTN.phone }]],
     resize_keyboard: true,
     is_persistent: true,
     input_field_placeholder: INPUT_PLACEHOLDER,
@@ -68,6 +71,8 @@ export type ShopBotOptions = {
     compressPhoto?: (filePath: string) => Promise<Compressed | null>
     /** Заказ голосом и свободным текстом (ИИ). Не задан — бот работает как раньше. */
     ai?: OrderAi | null
+    /** Баллы, привязка номера, повтор заказа, оценка. Не задан — без программы лояльности. */
+    loyalty?: LoyaltyPort | null
 }
 
 /** Голосовые длиннее — не распознаём (дорого и обычно не про заказ). */
@@ -94,6 +99,7 @@ export class ShopBot {
     private compressPhoto: (filePath: string) => Promise<Compressed | null>
     private ai: OrderAi | null
     private aiLimiter = new RateLimiter()
+    private loyalty: LoyaltyPort | null
 
     constructor(o: ShopBotOptions) {
         this.api = o.api
@@ -105,6 +111,7 @@ export class ShopBot {
         this.photoStore = o.photoStore || new MemoryPhotoStore()
         this.compressPhoto = o.compressPhoto || compressForTelegram
         this.ai = o.ai ?? null
+        this.loyalty = o.loyalty ?? null
     }
 
     /** Ключи и включение ИИ меняются из админки без перезапуска бота. */
@@ -139,12 +146,18 @@ export class ShopBot {
         const s = await this.sessions.get(chatId, m.from)
         const text = (m.text || '').trim()
         const command = text.startsWith('/') ? text.split(/[\s@]/)[0].toLowerCase() : null
+        const startPayload = command === '/start' ? (text.split(/\s+/)[1] || '').trim() : ''
+        if (startPayload.startsWith('ref_')) {
+            const code = startPayload.slice(4).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
+            if (code) s.profile = { ...s.profile, ref: code }
+        }
 
         // Команды и кнопки меню работают всегда; посреди оформления — прерывают его.
         const menu =
             command === '/start' ? 'start'
             : command === '/catalog' || text === BTN.categories ? 'categories'
             : command === '/menu' || text === BTN.menu ? 'menu'
+            : command === '/bonus' || text === BTN.bonus ? 'bonus'
             : command === '/cart' || text === BTN.cart ? 'cart'
             : command === '/phone' || text === BTN.phone ? 'phone'
             : text === BTN.cancel ? 'cancel'
@@ -153,15 +166,38 @@ export class ShopBot {
         if (menu) {
             const wasCheckout = !!s.step
             if (s.step) { s.step = null; s.form = {} }
+            s.awaiting = null
             await this.sessions.save(s)
             if (menu === 'cancel' || (wasCheckout && menu !== 'start')) {
                 await this.api.sendMessage(chatId, 'Оформление отменено. Корзина сохранена.', { reply_markup: mainKeyboard })
             }
-            if (menu === 'start') return this.sendWelcome(chatId)
+            if (menu === 'start') {
+                await this.sendWelcome(chatId)
+                if (startPayload.startsWith('ref_') && s.profile.ref) {
+                    await this.api.sendMessage(chatId,
+                        '🤝 Вас пригласил друг — скидка на первый заказ применится при оформлении.')
+                }
+                if (startPayload === 'link' || startPayload === 'bonus') return this.sendBonus(chatId, s)
+                return
+            }
+            if (menu === 'bonus') return this.sendBonus(chatId, s)
             if (menu === 'categories') return this.sendCategories(chatId)
             if (menu === 'menu') return this.sendMenuList(chatId)
             if (menu === 'cart') return this.sendCart(chatId, s)
             if (menu === 'phone') return this.sendPhone(chatId)
+            return
+        }
+
+        // Подтверждение номера кнопкой «Отправить мой номер» вне оформления — привязка к бонусам.
+        if (!s.step && m.contact) return this.onContactLink(chatId, s, m)
+
+        // Ждём комментарий к оценке заказа.
+        if (!s.step && s.awaiting?.kind === 'feedback' && text && !text.startsWith('/')) {
+            const orderId = s.awaiting.orderId
+            s.awaiting = null
+            await this.sessions.save(s)
+            await this.loyalty?.feedback(orderId, String(chatId), null, text.slice(0, 2000)).catch(() => false)
+            await this.api.sendMessage(chatId, 'Спасибо! Передали шефу — разберёмся 🙏', { reply_markup: mainKeyboard })
             return
         }
 
@@ -185,6 +221,53 @@ export class ShopBot {
 
         await this.api.sendMessage(chatId, 'Выберите раздел в меню ниже 👇', { reply_markup: mainKeyboard })
         await this.sendCategories(chatId)
+    }
+
+    // ───────────────────────── бонусы ─────────────────────────
+
+    async sendBonus(chatId: number, s: BotSession) {
+        if (!this.loyalty) {
+            await this.api.sendMessage(chatId, 'Бонусная программа скоро появится 🙂', { reply_markup: mainKeyboard })
+            return
+        }
+        const info = await this.loyalty.info(String(chatId))
+        const text = t.bonusText(info)
+        if (!info.linked) {
+            await this.api.sendMessage(chatId, text, {
+                reply_markup: {
+                    keyboard: [[{ text: BTN.sendPhone, request_contact: true }], [{ text: BTN.categories }, { text: BTN.cart }]],
+                    resize_keyboard: true,
+                    input_field_placeholder: INPUT_PLACEHOLDER,
+                },
+            })
+            return
+        }
+        const link = info.links.bot || info.links.site
+        const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(
+            `Попробуй супы SOUP PACK — по моей ссылке скидка ${t.fmtMoney(info.settings.referralFriendDiscount)} на первый заказ 🍲`)}`
+        await this.api.sendMessage(chatId, text, {
+            reply_markup: { inline_keyboard: info.settings.referralEnabled
+                ? [[{ text: '📤 Пригласить друга', url: share }], [cb(BTN.menu, 'menu')]]
+                : [[cb(BTN.menu, 'menu')]] },
+        })
+        void s
+    }
+
+    private async onContactLink(chatId: number, s: BotSession, m: TgMessage) {
+        const own = m.contact && (!m.contact.user_id || m.contact.user_id === m.from?.id)
+        const phone = own ? t.normalizeUzPhone(m.contact!.phone_number) : null
+        if (!this.loyalty || !phone) {
+            await this.api.sendMessage(chatId, own
+                ? 'Пока принимаем только узбекские номера (+998).'
+                : 'Нужен именно ваш номер — нажмите кнопку «📱 Отправить мой номер».', { reply_markup: mainKeyboard })
+            return
+        }
+        await this.loyalty.link(String(chatId), phone, { fullName: m.from?.first_name || null, username: m.from?.username || null })
+        s.profile = { ...s.profile, phone }
+        await this.sessions.save(s)
+        await this.api.sendMessage(chatId, `✅ Номер ${t.escapeHtml(t.fmtPhone(phone))} подтверждён. Теперь сюда будут приходить статусы заказов, а баллы — копиться.`,
+            { reply_markup: mainKeyboard })
+        return this.sendBonus(chatId, s)
     }
 
     // ───────────────────────── меню списком ─────────────────────────
@@ -447,6 +530,58 @@ export class ShopBot {
                 await this.api.answerCallbackQuery(q.id)
                 return this.sendMenuList(chatId)
 
+            case 'bonus':
+                await this.api.answerCallbackQuery(q.id)
+                return this.sendBonus(chatId, s)
+
+            case 'pts': {
+                s.form.usePoints = a1 === 'on'
+                await this.sessions.save(s)
+                await this.api.answerCallbackQuery(q.id, s.form.usePoints ? 'Спишем баллы' : 'Баллы не списываем')
+                await this.api.editMessageReplyMarkup(chatId, msg.message_id).catch(() => {})
+                if (s.step !== 'confirm') return
+                return this.sendConfirm(chatId, s)
+            }
+
+            case 'rep': {
+                await this.api.answerCallbackQuery(q.id)
+                if (s.step) {
+                    await this.api.sendMessage(chatId, 'Сначала завершите или отмените текущее оформление.')
+                    return
+                }
+                const lines = this.loyalty ? await this.loyalty.repeatCart(String(chatId), String(a1 || '')) : null
+                if (!lines?.length) {
+                    await this.api.sendMessage(chatId, 'Не нашёл этот заказ 🤔 Соберите корзину заново:', { reply_markup: mainKeyboard })
+                    return this.sendCategories(chatId)
+                }
+                s.cart = lines
+                return this.sendCart(chatId, s)
+            }
+
+            case 'fb': {
+                const orderId = Number(a1)
+                const rating = a2 === 'down' ? 'down' : 'up'
+                const ok = this.loyalty ? await this.loyalty.feedback(orderId, String(chatId), rating).catch(() => false) : false
+                await this.api.editMessageReplyMarkup(chatId, msg.message_id).catch(() => {})
+                await this.api.answerCallbackQuery(q.id, ok ? 'Спасибо за оценку!' : undefined)
+                if (ok && rating === 'down') {
+                    s.awaiting = { kind: 'feedback', orderId }
+                    await this.sessions.save(s)
+                    await this.api.sendMessage(chatId, 'Жаль 😔 Напишите в ответ, что было не так — передадим шефу.')
+                } else if (ok) {
+                    await this.api.sendMessage(chatId, 'Спасибо! Рады, что понравилось 🍲', { reply_markup: mainKeyboard })
+                }
+                return
+            }
+
+            case 'optout': {
+                const ok = this.loyalty ? await this.loyalty.optOut(String(chatId), true).catch(() => false) : false
+                await this.api.editMessageReplyMarkup(chatId, msg.message_id).catch(() => {})
+                await this.api.answerCallbackQuery(q.id, ok ? 'Больше не напоминаем' : undefined)
+                if (ok) await this.api.sendMessage(chatId, 'Хорошо, напоминания отключены. Статусы заказов будут приходить как обычно.')
+                return
+            }
+
             case 'aiok': {
                 const d = s.ai?.draft
                 await this.api.editMessageReplyMarkup(chatId, msg.message_id).catch(() => {})
@@ -624,6 +759,11 @@ export class ShopBot {
                 const phone = t.normalizeUzPhone(m.contact?.phone_number || text)
                 if (!phone) return this.askStep(chatId, s, '❗ Не похоже на номер. Пример: +998 90 123 45 67.')
                 s.form.phone = phone
+                // Свой номер кнопкой — подтверждён Telegram: привязываем к бонусам и статусам.
+                if (m.contact && (!m.contact.user_id || m.contact.user_id === m.from?.id) && this.loyalty) {
+                    await this.loyalty.link(String(chatId), phone, { fullName: s.form.fullName || m.from?.first_name || null, username: m.from?.username || null })
+                        .catch((e: any) => this.log.warn('[shop-bot] link: ' + (e?.message || e)))
+                }
                 s.step = 'address'
                 break
             }
@@ -678,14 +818,30 @@ export class ShopBot {
         s.cart = view.cart
         await this.sessions.save(s)
         if (!view.lines.length) return this.startCheckout(chatId, s)
-        await this.api.sendMessage(chatId, t.confirmText(s.form, view, s.ai?.note), {
-            reply_markup: {
-                inline_keyboard: [
-                    [cb('✅ Подтвердить заказ', 'ok')],
-                    [cb('✏️ Изменить данные', 'chg'), cb('✖ Отмена', 'no')],
-                ],
-            },
+        const p = await this.loyaltyPreview(chatId, s, view.total)
+        const rows: InlineButton[][] = [[cb('✅ Подтвердить заказ', 'ok')]]
+        if (p?.canSpend && p.maxSpend > 0) {
+            rows.push([s.form.usePoints
+                ? cb('↩ Не списывать баллы', 'pts:off')
+                : cb(`🎁 Списать ${t.fmtPoints(p.maxSpend)} баллов`, 'pts:on')])
+        }
+        rows.push([cb('✏️ Изменить данные', 'chg'), cb('✖ Отмена', 'no')])
+        const loyaltyView = p ? {
+            pointsUsed: p.spend, referralDiscount: p.referralDiscount, payable: p.payable, balance: p.balance, earn: p.earn,
+        } : null
+        await this.api.sendMessage(chatId, t.confirmText(s.form, view, s.ai?.note, loyaltyView), {
+            reply_markup: { inline_keyboard: rows },
         })
+    }
+
+    private async loyaltyPreview(chatId: number, s: BotSession, total: number): Promise<CheckoutPreview | null> {
+        if (!this.loyalty || !s.form.phone) return null
+        try {
+            return await this.loyalty.preview(String(chatId), s.form.phone, total, !!s.form.usePoints, s.profile.ref || null)
+        } catch (e: any) {
+            this.log.warn('[shop-bot] loyalty preview: ' + (e?.message || e))
+            return null
+        }
     }
 
     async placeOrder(chatId: number, s: BotSession, confirmMessageId?: number) {
@@ -709,7 +865,13 @@ export class ShopBot {
 
         try {
             const who = [s.firstName, s.username ? '@' + s.username : null].filter(Boolean).join(' ')
+            const view = await this.catalog.cartView(s.cart)
+            const p = await this.loyaltyPreview(chatId, s, view.total)
             const order = await this.catalog.placeOrder({
+                spendPoints: p?.canSpend && s.form.usePoints ? p.spend : 0,
+                pointsVerified: !!p?.canSpend,
+                referralCode: s.profile.ref || null,
+                chatId: String(chatId),
                 fullName: f.fullName,
                 phone: f.phone,
                 address: f.address,
@@ -719,6 +881,7 @@ export class ShopBot {
                 comment: `Telegram: ${who || 'без username'} (chat ${s.chatId})` +
                     (s.ai?.note ? `\nПожелание клиента: ${s.ai.note}` : ''),
             })
+            // Код друга действует только на первый заказ — после оформления больше не нужен.
             s.profile = { fullName: f.fullName, phone: f.phone, address: f.address }
             s.lastOrderCode = order.code
             s.ai = {}
@@ -728,7 +891,10 @@ export class ShopBot {
             await this.sessions.save(s)
             await this.api.sendMessage(chatId,
                 `✅ <b>Заказ ${t.escapeHtml(order.code)} принят!</b>\n` +
-                `Сумма: ${t.fmtMoney(order.total)}, оплата при получении.\n\n` +
+                `Сумма: ${t.fmtMoney(order.total)}, оплата при получении.\n` +
+                (order.referralDiscount ? `🤝 Скидка от друга: −${t.fmtMoney(order.referralDiscount)}\n` : '') +
+                (order.pointsUsed ? `🎁 Оплачено баллами: ${t.fmtPoints(order.pointsUsed)}\n` : '') +
+                `\n` +
                 `Мы позвоним на ${t.escapeHtml(t.fmtPhone(f.phone))}, чтобы подтвердить заказ. Спасибо! 🍲`,
                 { reply_markup: mainKeyboard })
         } catch (e: any) {

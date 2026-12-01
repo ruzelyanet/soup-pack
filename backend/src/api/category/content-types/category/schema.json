@@ -7,6 +7,7 @@
     "name":  { "type": "string", "required": true },
     "slug":  { "type": "uid", "targetField": "name" },
     "sort":  { "type": "integer", "default": 0 },
-    "products": { "type": "relation", "relation": "oneToMany", "target": "api::product.product", "mappedBy": "category" }
+    "products": { "type": "relation", "relation": "oneToMany", "target": "api::product.product", "mappedBy": "category" },
+    "cookingMethod": { "type": "text" }
   }
 }

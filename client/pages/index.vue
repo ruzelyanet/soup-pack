@@ -7,6 +7,7 @@ import { useAuth } from '@/stores/auth'
 import { useCart } from '@/stores/cart'
 import { useUi } from '@/stores/ui'
 import ProductCard from '@/components/ProductCard.vue'
+import NotTried from '@/components/NotTried.vue'
 import SoupPuck from '@/components/SoupPuck.vue'
 import Icon from '@/components/Icon.vue'
 import BrandLogo from '@/components/BrandLogo.vue'
@@ -250,6 +251,9 @@ function fmt(v: number) {
             <Icon name="chevron-right" :size="20" :stroke="2.4" />
         </NuxtLink>
     </section>
+
+    <!-- Новинки и «вы ещё не пробовали» (история заказов есть только в браузере) -->
+    <ClientOnly><NotTried /></ClientOnly>
 
     <!-- Меню секций — крупные квадратные плитки с иконкой в кружке -->
     <section v-if="menu.length" class="pt-6 flex flex-col gap-3.5">

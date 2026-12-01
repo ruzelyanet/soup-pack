@@ -18,6 +18,11 @@ export type PlaceOrderInput = {
     lng: number | null
     cart: CartLine[]
     comment: string
+    /** Лояльность: списать баллов (уже проверено, что чат привязан к этому номеру), код друга, чат для статусов. */
+    spendPoints?: number
+    pointsVerified?: boolean
+    referralCode?: string | null
+    chatId?: string | null
 }
 
 export type MenuItemView = { id: string; name: string; basePrice: number; finalPrice: number }
@@ -32,7 +37,7 @@ export interface CatalogPort {
     contact(): Promise<ShopContactView>
     /** Всё, что в продаже, по категориям — для «Меню списком» и для ИИ. */
     menu(): Promise<MenuCategoryView[]>
-    placeOrder(input: PlaceOrderInput): Promise<{ code: string; total: number }>
+    placeOrder(input: PlaceOrderInput): Promise<{ code: string; total: number; pointsUsed?: number; referralDiscount?: number }>
 }
 
 const PRODUCT = 'api::product.product'
@@ -255,7 +260,20 @@ export class StrapiCatalog implements CatalogPort {
             address: input.address,
             lat: input.lat,
             lng: input.lng,
-        }, { source: 'telegram' })
-        return { code: String(created.code), total: Number(created.total || 0) }
+        }, {
+            source: 'telegram',
+            loyalty: {
+                spendPoints: input.spendPoints || 0,
+                referralCode: input.referralCode || null,
+                verified: !!input.pointsVerified,
+                chatId: input.chatId ?? null,
+            },
+        })
+        return {
+            code: String(created.code),
+            total: Number(created.total || 0),
+            pointsUsed: Number(created.pointsUsed || 0),
+            referralDiscount: Number(created.referralDiscount || 0),
+        }
     }
 }

@@ -3,8 +3,12 @@ import type { CartLine, CheckoutForm } from './texts'
 /** address — адрес текстом ИЛИ геопозиция; address_details — уточнение квартиры после геопозиции. */
 export type CheckoutStep = 'name' | 'phone' | 'address' | 'address_details' | 'confirm' | 'placing'
 
-/** Последние данные клиента — подставляются кнопками при следующем заказе. */
-export type Profile = { fullName?: string; phone?: string; address?: string }
+/** Последние данные клиента — подставляются кнопками при следующем заказе.
+ *  ref — код друга из ссылки t.me/<бот>?start=ref_КОД (скидка на первый заказ). */
+export type Profile = { fullName?: string; phone?: string; address?: string; ref?: string }
+
+/** Бот ждёт от клиента текст вне оформления: комментарий к оценке заказа. */
+export type Awaiting = { kind: 'feedback'; orderId: number } | null
 
 /** Черновик корзины из голосового/текста: применяется только после «Да». */
 export type AiDraft = { cart: CartLine[]; note: string | null; heard: string; createdAt: number }
@@ -20,6 +24,7 @@ export type BotSession = {
     profile: Profile
     lastOrderCode?: string | null
     ai: AiState
+    awaiting: Awaiting
 }
 
 export interface SessionStore {
@@ -30,7 +35,7 @@ export interface SessionStore {
 const UID = 'api::telegram-session.telegram-session'
 
 function blank(chatId: string): BotSession {
-    return { chatId, cart: [], step: null, form: {}, profile: {}, lastOrderCode: null, ai: {} }
+    return { chatId, cart: [], step: null, form: {}, profile: {}, lastOrderCode: null, ai: {}, awaiting: null }
 }
 
 function fromRow(row: any): BotSession {
@@ -46,6 +51,7 @@ function fromRow(row: any): BotSession {
         profile: row.profile && typeof row.profile === 'object' ? row.profile : {},
         lastOrderCode: row.lastOrderCode ?? null,
         ai: row.ai && typeof row.ai === 'object' ? row.ai : {},
+        awaiting: row.awaiting && typeof row.awaiting === 'object' ? row.awaiting : null,
     }
 }
 
@@ -75,6 +81,7 @@ export class DbSessionStore implements SessionStore {
             profile: s.profile,
             lastOrderCode: s.lastOrderCode ?? null,
             ai: s.ai ?? {},
+            awaiting: s.awaiting ?? null,
         }
         const q = this.strapi.db.query(UID)
         const row = await q.findOne({ where: { chatId: s.chatId }, select: ['id'] })

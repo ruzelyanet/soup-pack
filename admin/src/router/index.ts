@@ -36,6 +36,7 @@ const router = createRouter({
                 { path: 'finance/cash',       name: 'cash',          component: () => import('@/pages/finance/Cash.vue'),      meta: { roles: ['manager', 'duty'] } satisfies Meta },
                 { path: 'finance/recurring',  name: 'recurring',     component: () => import('@/pages/finance/Recurring.vue'), meta: { roles: ['manager'] } satisfies Meta },
                 { path: 'finance/costing',    name: 'costing',       component: () => import('@/pages/finance/Costing.vue'),   meta: { roles: ['manager'] } satisfies Meta },
+                { path: 'loyalty',            name: 'loyalty',       component: () => import('@/pages/loyalty/LoyaltySettings.vue'), meta: { roles: ['manager'] } satisfies Meta },
                 { path: 'discounts',          name: 'discounts',       component: () => import('@/pages/discounts/List.vue'),   meta: { roles: ['manager'] } satisfies Meta },
                 { path: 'discounts/new',      name: 'discount-new',    component: () => import('@/pages/discounts/Editor.vue'), meta: { roles: ['manager'] } satisfies Meta },
                 { path: 'discounts/:id',      name: 'discount',        component: () => import('@/pages/discounts/Card.vue'),   meta: { roles: ['manager'] } satisfies Meta },

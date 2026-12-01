@@ -24,6 +24,9 @@ const isNew = ref(route.params.id === 'new')
 const mode = ref<'view' | 'edit'>(isNew.value ? 'edit' : 'view')
 const loading = ref(!isNew.value)
 const categories = ref<Category[]>([])
+/** Способ приготовления выбранной категории — подсказка в поле продукта. */
+const categoryCooking = computed(() =>
+    String((categories.value.find((c) => c.id === form.categoryId) as any)?.cookingMethod || '').trim())
 const product = ref<Product | null>(null)
 const allOrders = ref<Order[]>([])
 const allSets = ref<OrderSet[]>([])
@@ -48,6 +51,7 @@ const form = reactive({
     description: '',
     /** Ингредиенты — массив строк. */
     composition: [] as string[],
+    cookingMethod: '',
     available: true,
 })
 
@@ -263,6 +267,7 @@ onMounted(async () => {
             weight: p.weight || 350,
             description: p.description || '',
             composition: toArr(p.composition),
+            cookingMethod: (p as any).cookingMethod || '',
             available: p.available,
         })
         mainImage.value = mediaUrl(p.image?.url)
@@ -395,6 +400,7 @@ async function save() {
         slug: form.slug || form.name.toLowerCase().replace(/\s+/g, '-'),
         description: form.description,
         composition: form.composition.map((s) => s.trim()).filter(Boolean),
+        cookingMethod: form.cookingMethod.trim() || null,
         weight: form.weight,
         price: form.price,
         available: form.available,
@@ -470,6 +476,7 @@ function cancelEdit() {
         weight: p.weight || 350,
         description: p.description || '',
         composition: toArr(p.composition),
+        cookingMethod: (p as any).cookingMethod || '',
         available: p.available,
     })
     mode.value = 'view'
@@ -792,6 +799,15 @@ async function remove() {
                     />
                     <p class="mt-1.5 text-[11px] text-ink-400">
                         Нажмите Enter или запятую после каждого ингредиента. Клик по × в чипе — удалить.
+                    </p>
+                </div>
+                <div>
+                    <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Способ приготовления этого продукта</label>
+                    <textarea v-model="form.cookingMethod" rows="5"
+                              :placeholder="categoryCooking ? 'Пусто — используется способ категории:\n' + categoryCooking : 'Каждая строка — отдельный шаг'"
+                              class="mt-1 w-full rounded-xl border border-ink-200 px-4 py-3 text-sm focus:outline-none focus:border-ink-900"></textarea>
+                    <p class="mt-1.5 text-[11px] text-ink-400">
+                        Заполняйте, только если способ отличается от категории. Каждая строка — отдельный шаг.
                     </p>
                 </div>
             </div>

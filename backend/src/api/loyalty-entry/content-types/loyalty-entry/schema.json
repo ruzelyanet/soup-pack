@@ -1,0 +1,16 @@
+{
+  "kind": "collectionType",
+  "collectionName": "loyalty_entries",
+  "info": { "singularName": "loyalty-entry", "pluralName": "loyalty-entries", "displayName": "Движение баллов" },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "kind":           { "type": "enumeration", "enum": ["earn", "spend", "refund", "reversal", "referral", "birthday", "expire", "adjust"], "required": true },
+    "amount":         { "type": "integer", "required": true },
+    "comment":        { "type": "string" },
+    "expiresAt":      { "type": "datetime" },
+    "idempotencyKey": { "type": "string", "unique": true },
+    "client":            { "type": "relation", "relation": "manyToOne", "target": "api::client.client", "inversedBy": "loyaltyEntries" },
+    "order":             { "type": "relation", "relation": "manyToOne", "target": "api::order.order" },
+    "createdByEmployee": { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" }
+  }
+}

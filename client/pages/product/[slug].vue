@@ -9,6 +9,7 @@ import { productImg, mediaUrl } from '@/services/api'
 import { compositionText as compositionOf, fmtSum, productPrice, productShareDescription, productShareImage } from '@/utils/seo'
 import Icon from '@/components/Icon.vue'
 import ProductCard from '@/components/ProductCard.vue'
+import { cookingFor } from '@/utils/cooking'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +26,8 @@ function onShare() {
 await useAsyncData('catalog', async () => { await catalog.fetchAll(); return true })
 
 const product = computed(() => catalog.findBySlug(route.params.slug as string))
+/** Способ приготовления: свой у продукта или общий для категории. */
+const cooking = computed(() => cookingFor(product.value))
 
 /* SEO и превью ссылки: название + цена в заголовке, описание · состав · цена в описании, фото товара.
  * title с названием и «доставка в Ташкенте» — чтобы страницу находили по запросам «Том ям», «Борщ» и т. п. */
@@ -256,11 +259,11 @@ function addToCart() {
                 <p class="m-0 text-[15px] leading-relaxed text-mut">{{ compositionText }}</p>
             </div>
 
-            <div v-if="product.reheatSteps?.length"
+            <div v-if="cooking.steps.length"
                  class="bg-deep text-deepink rounded-[22px] p-[18px] flex flex-col gap-3">
                 <h2 class="m-0 font-extrabold text-[16px]">Как приготовить</h2>
                 <ol class="m-0 p-0 list-none flex flex-col gap-2.5">
-                    <li v-for="(step, i) in product.reheatSteps" :key="i"
+                    <li v-for="(step, i) in cooking.steps" :key="i"
                         class="flex gap-3 items-start">
                         <span class="shrink-0 size-7 rounded-full bg-btr text-ink font-extrabold text-[14px] flex items-center justify-center">
                             {{ i + 1 }}
@@ -268,6 +271,9 @@ function addToCart() {
                         <span class="text-[15px] leading-snug pt-0.5">{{ step }}</span>
                     </li>
                 </ol>
+                <NuxtLink to="/cooking" class="self-start text-[13px] font-bold text-btr no-underline">
+                    Все способы приготовления →
+                </NuxtLink>
             </div>
 
             <div v-if="product.storage"

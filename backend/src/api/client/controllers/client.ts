@@ -15,6 +15,7 @@ function safeClient(c: any) {
         address: c.address || null,
         lat: c.lat != null ? Number(c.lat) : null,
         lng: c.lng != null ? Number(c.lng) : null,
+        birthDate: c.birthDate ?? null,
     }
 }
 
@@ -93,6 +94,14 @@ export default factories.createCoreController('api::client.client', ({ strapi })
         if ('address' in body) patch.address = body.address || null
         if ('lat' in body) patch.lat = body.lat ?? null
         if ('lng' in body) patch.lng = body.lng ?? null
+        // День рождения клиент указывает один раз (иначе подарок можно получать каждый месяц).
+        // Исправить потом может только сотрудник в админке.
+        const bd = (body as any).birthDate
+        if (bd && !existing.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(String(bd))) {
+            const y = Number(String(bd).slice(0, 4))
+            const now = new Date().getFullYear()
+            if (y >= now - 100 && y <= now - 5) patch.birthDate = String(bd)
+        }
 
         const updated = await strapi.db
             .query('api::client.client')

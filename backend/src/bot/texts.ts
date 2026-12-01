@@ -131,6 +131,8 @@ export function cartText(v: CartView): string {
 }
 
 export type CheckoutForm = {
+    /** Списать баллы при оформлении. */
+    usePoints?: boolean
     fullName?: string
     phone?: string
     lat?: number
@@ -138,7 +140,10 @@ export type CheckoutForm = {
     address?: string
 }
 
-export function confirmText(form: CheckoutForm, cart: CartView, note?: string | null): string {
+export type ConfirmLoyalty = { pointsUsed: number; referralDiscount: number; payable: number; balance: number; earn: number }
+
+export function confirmText(form: CheckoutForm, cart: CartView, note?: string | null, loyalty?: ConfirmLoyalty | null): string {
+    const l = loyalty && (loyalty.pointsUsed > 0 || loyalty.referralDiscount > 0) ? loyalty : null
     return [
         '📝 <b>Проверьте заказ</b>',
         '',
@@ -154,6 +159,10 @@ export function confirmText(form: CheckoutForm, cart: CartView, note?: string | 
         '',
         cart.discountTotal > 0 ? `Скидка: −${fmtMoney(cart.discountTotal)}` : '',
         `<b>Итого: ${fmtMoney(cart.total)}</b>`,
+        l && l.referralDiscount > 0 ? `🤝 Скидка от друга: −${fmtMoney(l.referralDiscount)}` : '',
+        l && l.pointsUsed > 0 ? `🎁 Баллами: −${fmtMoney(l.pointsUsed)}` : '',
+        l ? `<b>К оплате: ${fmtMoney(l.payable)}</b>` : '',
+        loyalty && loyalty.earn > 0 ? `После доставки начислим ${fmtPoints(loyalty.earn)} баллов.` : '',
         'Оплата при получении.',
     ].filter((x, i, arr) => !(x === '' && arr[i - 1] === '')).join('\n')
 }
@@ -248,5 +257,36 @@ export function aiDraftText(opts: {
     if (opts.unknown.length) out.push('', `❓ Не нашёл в меню: ${escapeHtml(opts.unknown.join(', '))}`)
     if (opts.note) out.push('', `📝 Пожелание: ${escapeHtml(opts.note)}`)
     out.push('', 'Всё верно?')
+    return out.join('\n')
+}
+
+// ───────────── Баллы ─────────────
+
+export function fmtPoints(n: number): string {
+    return Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+}
+
+export function bonusText(info: {
+    linked: boolean
+    balance?: number
+    links?: { site: string; bot: string | null }
+    settings: { cashbackEnabled: boolean; cashbackPercent: number; maxSpendPercent: number; referralEnabled: boolean; referralFriendDiscount: number; referralReward: number }
+}): string {
+    const s = info.settings
+    const out: string[] = ['🎁 <b>Бонусы SOUP PACK</b>', '']
+    if (info.linked) out.push(`На счёте: <b>${fmtPoints(info.balance || 0)}</b> баллов (1 балл = 1 сум)`, '')
+    if (s.cashbackEnabled) {
+        out.push(`• ${s.cashbackPercent}% с каждого заказа возвращаются баллами`)
+        out.push(`• Баллами можно оплатить до ${s.maxSpendPercent}% заказа`)
+    }
+    if (s.referralEnabled) {
+        out.push(`• Приведите друга: ему скидка ${fmtMoney(s.referralFriendDiscount)} на первый заказ, вам ${fmtPoints(s.referralReward)} баллов, когда он получит заказ`)
+    }
+    if (info.linked && s.referralEnabled && info.links) {
+        out.push('', 'Ваша ссылка для друзей:', escapeHtml(info.links.bot || info.links.site))
+    }
+    if (!info.linked) {
+        out.push('', 'Чтобы копить и тратить баллы, подтвердите номер — нажмите кнопку «📱 Отправить мой номер» ниже.')
+    }
     return out.join('\n')
 }

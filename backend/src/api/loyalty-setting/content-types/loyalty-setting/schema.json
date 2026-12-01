@@ -1,0 +1,23 @@
+{
+  "kind": "singleType",
+  "collectionName": "loyalty_settings",
+  "info": { "singularName": "loyalty-setting", "pluralName": "loyalty-settings", "displayName": "Настройки лояльности" },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "cashbackEnabled":        { "type": "boolean", "default": true },
+    "cashbackPercent":        { "type": "integer", "default": 5 },
+    "maxSpendPercent":        { "type": "integer", "default": 30 },
+    "referralEnabled":        { "type": "boolean", "default": true },
+    "referralFriendDiscount": { "type": "integer", "default": 20000 },
+    "referralReward":         { "type": "integer", "default": 20000 },
+    "birthdayEnabled":        { "type": "boolean", "default": true },
+    "birthdayGift":           { "type": "integer", "default": 40000 },
+    "birthdayDaysBefore":     { "type": "integer", "default": 3 },
+    "birthdayValidDays":      { "type": "integer", "default": 14 },
+    "statusNotifications":    { "type": "boolean", "default": true },
+    "feedbackEnabled":        { "type": "boolean", "default": true },
+    "remindersEnabled":       { "type": "boolean", "default": true },
+    "reminderHour":           { "type": "integer", "default": 11 },
+    "reminderMinOrders":      { "type": "integer", "default": 2 }
+  }
+}

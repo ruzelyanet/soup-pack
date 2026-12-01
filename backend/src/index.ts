@@ -392,6 +392,17 @@ export default {
         const recurringTimer = setInterval(runRecurring, 10 * 60_000)
         strapi.server.httpServer.on('close', () => { clearTimeout(recurringStart); clearInterval(recurringTimer) })
 
+        // Лояльность: подарки ко дню рождения, сгорание подарков, напоминания «супы заканчиваются».
+        // Проверяем каждые 15 минут; каждая задача сама помнит, что сегодня уже выполнена.
+        const runLoyalty = async () => {
+            const svc = strapi.service('api::loyalty.loyalty') as any
+            try { await svc.runDaily() } catch (e: any) { strapi.log.error('[loyalty] daily FAILED: ' + (e?.message || e)) }
+            try { await svc.runReminders() } catch (e: any) { strapi.log.error('[loyalty] reminders FAILED: ' + (e?.message || e)) }
+        }
+        const loyaltyStart = setTimeout(runLoyalty, 60_000)
+        const loyaltyTimer = setInterval(runLoyalty, 15 * 60_000)
+        strapi.server.httpServer.on('close', () => { clearTimeout(loyaltyStart); clearInterval(loyaltyTimer) })
+
         // Планировщик просроченных заявок (каждую минуту; настройки читаются внутри).
         const overdueTimer = setInterval(() => { scanOverdueRequests(strapi) }, 60_000)
         strapi.server.httpServer.on('close', () => clearInterval(overdueTimer))

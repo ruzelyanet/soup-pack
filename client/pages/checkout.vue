@@ -9,6 +9,8 @@ import { useCheckout, type PayMethod } from '@/stores/checkout'
 import { useToast } from 'primevue/usetoast'
 import AddressPicker from '@/components/AddressPicker.vue'
 import UpsellModal from '@/components/UpsellModal.vue'
+import CheckoutLoyalty, { type CheckoutLoyaltyState } from '@/components/CheckoutLoyalty.vue'
+import { useLoyalty } from '@/stores/loyalty'
 import Icon from '@/components/Icon.vue'
 import { api } from '@/services/api'
 import type { Order } from '@/types'
@@ -147,8 +149,13 @@ const cartDiscountAmount = computed(() => {
     return sum
 })
 
-/** Итоговая сумма — товары − скидки + стоимость доставки. */
-const grandTotal = computed(() => cart.grandTotal)
+/** Баллы и код друга (CheckoutLoyalty). Уменьшают сумму заказа без доставки. */
+const loyaltyState = ref<CheckoutLoyaltyState>({ spendPoints: 0, otp: '', referralCode: '', pointsUsed: 0, referralDiscount: 0, earn: 0 })
+const loyaltyStore = useLoyalty()
+const loyaltyDiscount = computed(() => loyaltyState.value.pointsUsed + loyaltyState.value.referralDiscount)
+
+/** Итоговая сумма — товары − скидки − баллы/скидка друга + стоимость доставки. */
+const grandTotal = computed(() => Math.max(0, cart.grandTotal - loyaltyDiscount.value))
 
 /** Следующий тариф — ближайшая `NEXT_TIER`-подсказка из серверного quote. */
 const nextTier = computed(() => {
@@ -413,6 +420,11 @@ async function submit() {
             address: fullAddress,
             lat: form.lat,
             lng: form.lng,
+            loyalty: {
+                spendPoints: loyaltyState.value.spendPoints,
+                otp: loyaltyState.value.otp,
+                referralCode: loyaltyState.value.referralCode || loyaltyStore.refCode || null,
+            },
         }
 
         const { data } = await api.post('/orders/place', payload)
@@ -438,6 +450,8 @@ async function submit() {
         auth.identify(order.client)
         auth.rememberLastAddress(fullAddress, form.lat, form.lng)
         auth.pushOrder(order)
+        // Код друга — только на первый заказ.
+        loyaltyStore.rememberRef('')
         cart.clear()
         // Сохранённую форму больше не держим — следующий заказ начнём с чистого листа
         // (имя/адрес/телефон при этом остаются в auth.client и подставятся на префилле).
@@ -712,6 +726,9 @@ async function submit() {
                 </div>
             </fieldset>
 
+            <!-- Баллы и код друга -->
+            <CheckoutLoyalty v-model="loyaltyState" :phone="normalizedPhone" :total="cart.total" />
+
             <!-- Dark summary -->
             <section class="bg-deep text-deepink rounded-[24px] p-[18px] flex flex-col gap-3">
                 <template v-for="(g, gi) in groupedLines" :key="g.kind === 'set' ? g.key : g.line.lineKey">
@@ -766,7 +783,7 @@ async function submit() {
                 <div class="h-px bg-[rgba(255,241,220,0.15)]"></div>
                 <div class="flex justify-between text-[14px]">
                     <span class="text-deepmut">Общая сумма</span>
-                    <span class="font-bold">{{ fmt(grandTotal + cartDiscountAmount) }}</span>
+                    <span class="font-bold">{{ fmt(cart.grandTotal + cartDiscountAmount) }}</span>
                 </div>
                 <div v-if="cartDiscountAmount > 0" class="flex justify-between items-baseline gap-3 text-[14px]">
                     <span class="text-btr flex-1 min-w-0">
@@ -777,6 +794,14 @@ async function submit() {
                         </span>
                     </span>
                     <span class="font-bold text-btr whitespace-nowrap">− {{ fmt(cartDiscountAmount) }}</span>
+                </div>
+                <div v-if="loyaltyState.referralDiscount > 0" class="flex justify-between text-[14px]">
+                    <span class="text-btr">Скидка от друга</span>
+                    <span class="font-bold text-btr whitespace-nowrap">− {{ fmt(loyaltyState.referralDiscount) }}</span>
+                </div>
+                <div v-if="loyaltyState.pointsUsed > 0" class="flex justify-between text-[14px]">
+                    <span class="text-btr">Оплата баллами</span>
+                    <span class="font-bold text-btr whitespace-nowrap">− {{ fmt(loyaltyState.pointsUsed) }}</span>
                 </div>
                 <div v-if="cart.deliveryFee > 0" class="flex justify-between text-[14px]">
                     <span class="text-deepmut">Доставка</span>

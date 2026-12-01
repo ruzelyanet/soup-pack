@@ -9,6 +9,7 @@ import { useCatalog } from '@/stores/catalog'
 import { useToast } from 'primevue/usetoast'
 import Icon from '@/components/Icon.vue'
 import AddressPicker from '@/components/AddressPicker.vue'
+import LoyaltyCard from '@/components/LoyaltyCard.vue'
 import type { Order } from '@/types'
 
 const auth = useAuth()
@@ -262,6 +263,9 @@ function askDelete() {
                 </div>
             </section>
 
+            <!-- Бонусы: баллы, Telegram, приглашения, день рождения -->
+            <LoyaltyCard />
+
             <!-- Мои адреса -->
             <section class="px-4 pt-[22px] flex flex-col gap-2">
                 <h2 class="m-0 font-display font-extrabold text-[18px] -tracking-[.02em] px-1">Мои адреса</h2>
@@ -447,6 +451,12 @@ function askDelete() {
                             class="h-[52px] rounded-[16px] bg-sf px-4 flex items-center gap-3 font-bold text-ink">
                     <Icon name="sparkles" :size="20" class="text-acct" />
                     <span class="flex-1">Скидки</span>
+                    <Icon name="chevron-right" :size="18" :stroke="2.4" class="text-fnt" />
+                </NuxtLink>
+                <NuxtLink to="/cooking"
+                            class="h-[52px] rounded-[16px] bg-sf px-4 flex items-center gap-3 font-bold text-ink">
+                    <Icon name="flame" :size="20" class="text-acct" />
+                    <span class="flex-1">Как приготовить</span>
                     <Icon name="chevron-right" :size="18" :stroke="2.4" class="text-fnt" />
                 </NuxtLink>
                 <NuxtLink to="/delivery"

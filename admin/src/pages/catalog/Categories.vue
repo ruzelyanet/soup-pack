@@ -13,7 +13,7 @@ const list = ref<Category[]>([])
 const loading = ref(true)
 const err = ref<string | null>(null)
 const dialog = ref(false)
-const edit = ref<{ documentId: string; name: string; slug: string; sort: number }>({ documentId: '', name: '', slug: '', sort: 0 })
+const edit = ref<{ documentId: string; name: string; slug: string; sort: number; cookingMethod: string }>({ documentId: '', name: '', slug: '', sort: 0, cookingMethod: '' })
 const toast = useToast()
 
 const page = ref(0)
@@ -43,7 +43,7 @@ onMounted(reload)
 watch([page, pageSize], reload)
 
 function openNew() {
-    edit.value = { documentId: '', name: '', slug: '', sort: list.value.length + 1 }
+    edit.value = { documentId: '', name: '', slug: '', sort: list.value.length + 1, cookingMethod: '' }
     dialog.value = true
 }
 
@@ -52,11 +52,13 @@ async function save() {
         if (edit.value.documentId) {
             await Categories.update(edit.value.documentId, {
                 name: edit.value.name, slug: edit.value.slug, sort: edit.value.sort,
-            })
+                cookingMethod: edit.value.cookingMethod.trim() || null,
+            } as any)
         } else {
             await Categories.create({
                 name: edit.value.name, slug: edit.value.slug, sort: edit.value.sort,
-            })
+                cookingMethod: edit.value.cookingMethod.trim() || null,
+            } as any)
         }
         dialog.value = false
         toast.add({ severity: 'success', summary: 'Сохранено', life: 1800 })
@@ -92,12 +94,18 @@ async function remove(row: Category) {
                        :paginator-template="PAGINATOR_TEMPLATE"
                        :current-page-report-template="PAGINATOR_REPORT"
                        @page="(ev: any) => { page = ev.page; pageSize = ev.rows }"
-                       @row-click="(e) => { edit = { documentId: e.data.documentId, name: e.data.name, slug: e.data.slug || '', sort: e.data.sort || 0 }; dialog = true }"
+                       @row-click="(e) => { edit = { documentId: e.data.documentId, name: e.data.name, slug: e.data.slug || '', sort: e.data.sort || 0, cookingMethod: (e.data as any).cookingMethod || '' }; dialog = true }"
                        :pt="{ bodyRow: { class: 'cursor-pointer' } }">
                 <Column field="id" header="ID" style="width: 80px" />
                 <Column field="name" header="Название" />
                 <Column field="slug" header="Slug" />
                 <Column field="sort" header="Сорт." style="width: 100px" />
+                <Column header="Приготовление" style="width: 150px">
+                    <template #body="{ data }">
+                        <span v-if="(data as any).cookingMethod" class="text-xs text-olive-500"><i class="pi pi-check text-[10px]" /> задано</span>
+                        <span v-else class="text-xs text-ink-300">—</span>
+                    </template>
+                </Column>
                 <Column style="width: 60px">
                     <template #body="{ data }">
                         <Button icon="pi pi-trash" text severity="danger" @click.stop="remove(data)" />
@@ -108,7 +116,7 @@ async function remove(row: Category) {
     </div>
 
     <Dialog v-model:visible="dialog" modal dismissableMask :header="edit.documentId ? 'Редактировать категорию' : 'Новая категория'"
-            :style="{ width: '480px' }">
+            :style="{ width: '560px' }">
         <div class="space-y-4">
             <div>
                 <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Название</label>
@@ -124,6 +132,13 @@ async function remove(row: Category) {
                 <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Сортировка</label>
                 <input v-model.number="edit.sort" type="number"
                        class="mt-1 w-full rounded-xl border border-ink-200 px-4 py-3 focus:outline-none focus:border-ink-900" />
+            </div>
+            <div>
+                <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Способ приготовления для всей категории</label>
+                <textarea v-model="edit.cookingMethod" rows="6"
+                          placeholder="Каждая строка — отдельный шаг. Например:&#10;Достаньте шайбу из морозилки&#10;Положите в кастрюлю, добавьте 100 мл воды&#10;Грейте на среднем огне 7–10 минут, помешивая"
+                          class="mt-1 w-full rounded-xl border border-ink-200 px-4 py-3 text-sm focus:outline-none focus:border-ink-900"></textarea>
+                <div class="text-xs text-ink-400 mt-1">Показывается у каждого продукта категории и на странице «Как приготовить». У продукта можно задать свой способ — он заменит этот.</div>
             </div>
         </div>
         <template #footer>
