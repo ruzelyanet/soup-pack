@@ -20,6 +20,9 @@ export type PlaceOrderInput = {
     comment: string
 }
 
+export type MenuItemView = { id: string; name: string; basePrice: number; finalPrice: number }
+export type MenuCategoryView = { name: string; items: MenuItemView[] }
+
 /** Порт — чтобы бота можно было прогнать в тестах без Strapi. */
 export interface CatalogPort {
     categories(): Promise<CategoryView[]>
@@ -27,6 +30,8 @@ export interface CatalogPort {
     products(categoryDocumentId: string, offset: number, limit: number): Promise<{ items: ProductCard[]; total: number }>
     cartView(cart: CartLine[]): Promise<CartView & { cart: CartLine[] }>
     contact(): Promise<ShopContactView>
+    /** Всё, что в продаже, по категориям — для «Меню списком» и для ИИ. */
+    menu(): Promise<MenuCategoryView[]>
     placeOrder(input: PlaceOrderInput): Promise<{ code: string; total: number }>
 }
 
@@ -187,6 +192,41 @@ export class StrapiCatalog implements CatalogPort {
             paymentMethod: 'cash',
             source: 'telegram',
         })
+    }
+
+    async menu(): Promise<MenuCategoryView[]> {
+        const [cats, rows] = await Promise.all([
+            this.strapi.documents(CATEGORY).findMany({
+                status: 'published', fields: ['name', 'sort'], sort: ['sort:asc', 'name:asc'], limit: 100,
+            }),
+            this.strapi.documents(PRODUCT).findMany({
+                status: 'published',
+                filters: { available: { $ne: false } },
+                fields: ['name', 'price'],
+                populate: { category: { fields: ['name'] } },
+                sort: ['name:asc'],
+                limit: 1000,
+            }),
+        ])
+        const ids = rows.map((r: any) => Number(r.id))
+        const { products: pricing } = ids.length
+            ? await this.strapi.service('api::price.pricing').catalogPricing({ productIds: ids, source: 'telegram' })
+            : { products: {} as Record<number, any> }
+        const order = new Map<string, number>(cats.map((c: any, i: number) => [String(c.documentId), i]))
+        const groups = new Map<string, MenuCategoryView & { pos: number }>()
+        for (const r of rows as any[]) {
+            const key = r.category?.documentId ? String(r.category.documentId) : '_'
+            const g: MenuCategoryView & { pos: number } = groups.get(key) ?? {
+                name: r.category?.name || 'Другое',
+                pos: order.get(key) ?? 9999,
+                items: [],
+            }
+            const pr = pricing[r.id]
+            const base = Number(pr?.basePrice ?? r.price ?? 0)
+            g.items.push({ id: String(r.documentId), name: r.name, basePrice: base, finalPrice: Number(pr?.finalPrice ?? base) })
+            groups.set(key, g)
+        }
+        return [...groups.values()].sort((a, b) => a.pos - b.pos).map(({ name, items }) => ({ name, items }))
     }
 
     async contact(): Promise<ShopContactView> {

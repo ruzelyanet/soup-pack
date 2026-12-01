@@ -11,11 +11,13 @@ import * as t from './texts'
 import { resolveLatLng, type LatLng } from './geo'
 import { compressForTelegram, MemoryPhotoStore, photoKey, type Compressed, type PhotoStore } from './photos'
 import type { PhotoSource } from './api'
+import { AiError, OrderAi, RateLimiter, type MenuItemForAi } from './ai'
 
 export const PAGE_SIZE = 5
 
 export const BTN = {
     categories: '📂 Категории',
+    menu: '📋 Меню списком',
     cart: '🛒 Корзина',
     phone: '📞 Телефон',
     cancel: '✖ Отменить оформление',
@@ -26,6 +28,7 @@ export const BTN = {
 export const COMMANDS = [
     { command: 'start', description: 'Главное меню' },
     { command: 'catalog', description: 'Категории' },
+    { command: 'menu', description: 'Всё меню одним списком' },
     { command: 'cart', description: 'Корзина' },
     { command: 'phone', description: 'Телефон магазина' },
 ]
@@ -43,7 +46,7 @@ export const DEFAULT_GREETING =
 export const INPUT_PLACEHOLDER = 'Напишите сообщение…'
 
 const mainKeyboard: ReplyKeyboard = {
-    keyboard: [[{ text: BTN.categories }, { text: BTN.cart }], [{ text: BTN.phone }]],
+    keyboard: [[{ text: BTN.categories }, { text: BTN.menu }], [{ text: BTN.cart }, { text: BTN.phone }]],
     resize_keyboard: true,
     is_persistent: true,
     input_field_placeholder: INPUT_PLACEHOLDER,
@@ -63,7 +66,12 @@ export type ShopBotOptions = {
     photoStore?: PhotoStore
     /** Сжатие локального файла перед загрузкой. Подменяется в тестах. */
     compressPhoto?: (filePath: string) => Promise<Compressed | null>
+    /** Заказ голосом и свободным текстом (ИИ). Не задан — бот работает как раньше. */
+    ai?: OrderAi | null
 }
+
+/** Голосовые длиннее — не распознаём (дорого и обычно не про заказ). */
+export const MAX_VOICE_SEC = 120
 
 type PreparedPhoto = {
     key: string | null
@@ -84,6 +92,8 @@ export class ShopBot {
     private resolveLocation: (text: string) => Promise<LatLng | null>
     private photoStore: PhotoStore
     private compressPhoto: (filePath: string) => Promise<Compressed | null>
+    private ai: OrderAi | null
+    private aiLimiter = new RateLimiter()
 
     constructor(o: ShopBotOptions) {
         this.api = o.api
@@ -94,6 +104,12 @@ export class ShopBot {
         this.resolveLocation = o.resolveLocation || ((text) => resolveLatLng(text))
         this.photoStore = o.photoStore || new MemoryPhotoStore()
         this.compressPhoto = o.compressPhoto || compressForTelegram
+        this.ai = o.ai ?? null
+    }
+
+    /** Ключи и включение ИИ меняются из админки без перезапуска бота. */
+    setAi(ai: OrderAi | null) {
+        this.ai = ai
     }
 
     /** Текст приветствия меняется из админки без перезапуска бота. */
@@ -128,6 +144,7 @@ export class ShopBot {
         const menu =
             command === '/start' ? 'start'
             : command === '/catalog' || text === BTN.categories ? 'categories'
+            : command === '/menu' || text === BTN.menu ? 'menu'
             : command === '/cart' || text === BTN.cart ? 'cart'
             : command === '/phone' || text === BTN.phone ? 'phone'
             : text === BTN.cancel ? 'cancel'
@@ -142,21 +159,136 @@ export class ShopBot {
             }
             if (menu === 'start') return this.sendWelcome(chatId)
             if (menu === 'categories') return this.sendCategories(chatId)
+            if (menu === 'menu') return this.sendMenuList(chatId)
             if (menu === 'cart') return this.sendCart(chatId, s)
             if (menu === 'phone') return this.sendPhone(chatId)
             return
         }
 
-        if (s.step) return this.onCheckoutInput(s, m)
+        const voice = m.voice || m.audio
+        if (s.step) {
+            if (voice) {
+                await this.api.sendMessage(chatId,
+                    'Сейчас идёт оформление — ответьте на вопрос выше текстом или нажмите «Отменить оформление», чтобы поменять заказ.')
+                return
+            }
+            return this.onCheckoutInput(s, m)
+        }
+
+        if (voice && this.ai?.voiceConfigured) return this.onVoice(chatId, s, voice)
+        if (voice) {
+            await this.api.sendMessage(chatId, 'Голосовые заказы пока не включены. Посмотрите меню и добавьте блюда кнопками 👇',
+                { reply_markup: mainKeyboard })
+            return this.sendCategories(chatId)
+        }
+        if (text.length >= 2 && this.ai?.configured) return this.onAiText(chatId, s, text, null)
 
         await this.api.sendMessage(chatId, 'Выберите раздел в меню ниже 👇', { reply_markup: mainKeyboard })
         await this.sendCategories(chatId)
     }
 
+    // ───────────────────────── меню списком ─────────────────────────
+
+    async sendMenuList(chatId: number) {
+        const menu = await this.catalog.menu()
+        const parts = t.menuText(menu, !!this.ai?.configured)
+        for (let i = 0; i < parts.length; i++) {
+            const last = i === parts.length - 1
+            await this.api.sendMessage(chatId, parts[i], last
+                ? { reply_markup: { inline_keyboard: [[cb(BTN.categories, 'cats'), cb(BTN.cart, 'cart')]] } }
+                : {})
+        }
+    }
+
+    // ───────────────────────── заказ голосом / текстом ─────────────────────────
+
+    private async onVoice(chatId: number, s: BotSession, voice: { file_id: string; duration: number; file_size?: number }) {
+        if (voice.duration > MAX_VOICE_SEC) {
+            await this.api.sendMessage(chatId, `Голосовое слишком длинное — уложитесь, пожалуйста, в ${MAX_VOICE_SEC / 60} минуты.`)
+            return
+        }
+        if (!this.aiLimiter.allow(String(chatId))) {
+            await this.api.sendMessage(chatId, 'Слишком много сообщений подряд 🙏 Подождите пару минут или выберите блюда кнопками.')
+            return
+        }
+        this.api.sendChatAction(chatId, 'typing').catch(() => {})
+        let heard = ''
+        try {
+            const file = await this.api.downloadFile(voice.file_id)
+            const menu = await this.catalog.menu()
+            const names = menu.flatMap((c) => c.items.map((i) => i.name))
+            heard = await this.ai!.transcribe(file.buffer, file.filename, names)
+        } catch (e: any) {
+            this.log.error('[shop-bot] voice: ' + (e?.message || e))
+            await this.api.sendMessage(chatId, 'Не получилось разобрать голосовое 😔 Попробуйте ещё раз или напишите заказ текстом.')
+            return
+        }
+        if (!heard) {
+            await this.api.sendMessage(chatId, 'Ничего не расслышал 🙉 Попробуйте ещё раз, чуть ближе к микрофону.')
+            return
+        }
+        return this.onAiText(chatId, s, heard, heard, true)
+    }
+
+    private async onAiText(chatId: number, s: BotSession, text: string, heard: string | null, limited = false) {
+        if (!limited && !this.aiLimiter.allow(String(chatId))) {
+            await this.api.sendMessage(chatId, 'Слишком много сообщений подряд 🙏 Подождите пару минут или выберите блюда кнопками.')
+            return
+        }
+        this.api.sendChatAction(chatId, 'typing').catch(() => {})
+        const menu = await this.catalog.menu()
+        const flat: MenuItemForAi[] = menu.flatMap((c) =>
+            c.items.map((i) => ({ id: i.id, name: i.name, category: c.name, price: i.finalPrice || i.basePrice })))
+        const names = new Map(flat.map((i) => [i.id, i.name]))
+        const cartForAi = s.cart.map((l) => ({ id: l.documentId, name: names.get(l.documentId) || '?', qty: l.qty }))
+
+        let parsed
+        try {
+            parsed = await this.ai!.parse(text, flat, cartForAi)
+        } catch (e: any) {
+            this.log.error('[shop-bot] ai parse: ' + (e instanceof AiError ? `${e.stage} ${e.status ?? ''} ${e.message}` : e?.message || e))
+            await this.api.sendMessage(chatId, 'Не получилось разобрать заказ 😔 Попробуйте ещё раз или выберите блюда кнопками.', {
+                reply_markup: { inline_keyboard: [[cb(BTN.menu, 'menu'), cb(BTN.categories, 'cats')]] },
+            })
+            return
+        }
+        this.log.info(`[shop-bot] ai chat ${chatId}: «${text.slice(0, 200)}» → ${JSON.stringify(parsed.items)}`)
+
+        if (!parsed.items.length && !parsed.clearCart) {
+            const reply = parsed.question
+                || (parsed.unknown.length
+                    ? `Не нашёл в меню: ${parsed.unknown.join(', ')}. Посмотрите, что есть сейчас 👇`
+                    : 'Не понял, что заказать 🤔 Назовите блюда и количество, например: «два борща и один том ям».')
+            const prefix = heard ? `🎤 Я услышал: <i>«${t.escapeHtml(t.truncate(heard, 400))}»</i>\n\n` : ''
+            await this.api.sendMessage(chatId, prefix + t.escapeHtml(reply), {
+                reply_markup: { inline_keyboard: [[cb(BTN.menu, 'menu'), cb(BTN.cart, 'cart')]] },
+            })
+            return
+        }
+
+        const after = t.applyParsed(s.cart, parsed.items, parsed.clearCart)
+        const view = await this.catalog.cartView(after)
+        s.ai = { ...s.ai, draft: { cart: view.cart, note: parsed.note, heard: heard || text, createdAt: Date.now() } }
+        await this.sessions.save(s)
+        const body = t.aiDraftText({
+            heard: heard || text, fromVoice: !!heard, view, before: s.cart, after: view.cart,
+            unknown: parsed.unknown, note: parsed.note,
+        })
+        const extra = parsed.question ? `\n\n💬 ${t.escapeHtml(parsed.question)}` : ''
+        await this.api.sendMessage(chatId, body + extra, {
+            reply_markup: {
+                inline_keyboard: [
+                    [cb('✅ Да, в корзину', 'aiok'), cb('✖ Нет', 'aino')],
+                    [cb(BTN.menu, 'menu')],
+                ],
+            },
+        })
+    }
+
     async sendWelcome(chatId: number) {
         const contact = await this.catalog.contact()
         // Первое сообщение ставит постоянное меню (reply-клавиатуру).
-        await this.api.sendMessage(chatId, t.welcomeText(this.greeting, contact), { reply_markup: mainKeyboard })
+        await this.api.sendMessage(chatId, t.welcomeText(this.greeting, contact, !!this.ai?.voiceConfigured), { reply_markup: mainKeyboard })
         await this.sendCategories(chatId, true)
     }
 
@@ -310,6 +442,34 @@ export class ShopBot {
             case 'cats':
                 await this.api.answerCallbackQuery(q.id)
                 return this.sendCategories(chatId)
+
+            case 'menu':
+                await this.api.answerCallbackQuery(q.id)
+                return this.sendMenuList(chatId)
+
+            case 'aiok': {
+                const d = s.ai?.draft
+                await this.api.editMessageReplyMarkup(chatId, msg.message_id).catch(() => {})
+                if (!d) {
+                    await this.api.answerCallbackQuery(q.id, 'Этот вариант уже неактуален')
+                    return
+                }
+                s.cart = d.cart
+                const notes = [s.ai?.note, d.note].filter(Boolean) as string[]
+                s.ai = { note: notes.length ? Array.from(new Set(notes)).join('; ').slice(0, 500) : null, draft: null }
+                await this.api.answerCallbackQuery(q.id, 'Корзина обновлена')
+                return this.sendCart(chatId, s)
+            }
+
+            case 'aino':
+                s.ai = { ...s.ai, draft: null }
+                await this.sessions.save(s)
+                await this.api.editMessageReplyMarkup(chatId, msg.message_id).catch(() => {})
+                await this.api.answerCallbackQuery(q.id)
+                await this.api.sendMessage(chatId, this.ai?.voiceConfigured
+                    ? 'Хорошо, корзину не трогаю. Скажите заказ ещё раз или выберите блюда кнопками.'
+                    : 'Хорошо, корзину не трогаю. Напишите заказ ещё раз или выберите блюда кнопками.', { reply_markup: mainKeyboard })
+                return
 
             case 'cat': {
                 await this.api.answerCallbackQuery(q.id)
@@ -518,7 +678,7 @@ export class ShopBot {
         s.cart = view.cart
         await this.sessions.save(s)
         if (!view.lines.length) return this.startCheckout(chatId, s)
-        await this.api.sendMessage(chatId, t.confirmText(s.form, view), {
+        await this.api.sendMessage(chatId, t.confirmText(s.form, view, s.ai?.note), {
             reply_markup: {
                 inline_keyboard: [
                     [cb('✅ Подтвердить заказ', 'ok')],
@@ -556,10 +716,12 @@ export class ShopBot {
                 lat: f.lat ?? null,
                 lng: f.lng ?? null,
                 cart: s.cart,
-                comment: `Telegram: ${who || 'без username'} (chat ${s.chatId})`,
+                comment: `Telegram: ${who || 'без username'} (chat ${s.chatId})` +
+                    (s.ai?.note ? `\nПожелание клиента: ${s.ai.note}` : ''),
             })
             s.profile = { fullName: f.fullName, phone: f.phone, address: f.address }
             s.lastOrderCode = order.code
+            s.ai = {}
             s.cart = []
             s.step = null
             s.form = {}

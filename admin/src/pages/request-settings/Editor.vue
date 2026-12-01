@@ -22,7 +22,15 @@ const form = reactive({
     overdueCheckEnabled: false,
     shopBotEnabled: false,
     shopBotGreeting: '',
+    aiOrdersEnabled: false,
+    openaiApiKey: '',
+    anthropicApiKey: '',
+    aiModel: '',
+    aiSttModel: '',
 })
+const aiKeys = reactive({ openai: false, anthropic: false })
+const aiDefaults = ref({ model: '', sttModel: '' })
+const aiAdvanced = ref(false)
 
 async function load() {
     try {
@@ -36,6 +44,14 @@ async function load() {
         form.shopBotGreeting = s.shopBotGreeting || ''
         shopBot.value = s.shopBot ?? null
         tokenAlreadySet.value = Boolean(s.telegramBotTokenSet)
+        form.aiOrdersEnabled = Boolean(s.aiOrdersEnabled)
+        form.aiModel = s.aiModel || ''
+        form.aiSttModel = s.aiSttModel || ''
+        form.openaiApiKey = ''
+        form.anthropicApiKey = ''
+        aiKeys.openai = Boolean(s.openaiApiKeySet)
+        aiKeys.anthropic = Boolean(s.anthropicApiKeySet)
+        aiDefaults.value = s.aiDefaults || { model: '', sttModel: '' }
         form.telegramBotToken = ''
     } catch (e: any) {
         toast.add({ severity: 'error', summary: 'Ошибка', detail: e?.message, life: 3000 })
@@ -59,7 +75,12 @@ async function save() {
             overdueCheckEnabled: form.overdueCheckEnabled,
             shopBotEnabled: form.shopBotEnabled,
             shopBotGreeting: form.shopBotGreeting.trim() || null,
+            aiOrdersEnabled: form.aiOrdersEnabled,
+            aiModel: form.aiModel.trim() || null,
+            aiSttModel: form.aiSttModel.trim() || null,
         }
+        if (form.openaiApiKey.trim()) patch.openaiApiKey = form.openaiApiKey.trim()
+        if (form.anthropicApiKey.trim()) patch.anthropicApiKey = form.anthropicApiKey.trim()
         if (form.telegramBotToken.trim()) {
             patch.telegramBotToken = form.telegramBotToken.trim()
         }
@@ -72,6 +93,23 @@ async function save() {
         saving.value = false
     }
 }
+
+async function clearKey(k: 'openaiApiKey' | 'anthropicApiKey') {
+    if (!confirm('Удалить сохранённый ключ?')) return
+    try {
+        await Settings.updateRequestSettings({ [k]: null } as any)
+        await load()
+    } catch (e: any) {
+        toast.add({ severity: 'error', summary: 'Ошибка', detail: e?.message, life: 3000 })
+    }
+}
+
+const aiLine = computed(() => {
+    if (!form.aiOrdersEnabled) return { tone: 'off', text: 'Выключено — бот работает только кнопками' }
+    if (!aiKeys.anthropic) return { tone: 'err', text: 'Нужен ключ Anthropic — без него бот не поймёт заказ' }
+    if (!aiKeys.openai) return { tone: 'wait', text: 'Работают текстовые заказы. Для голосовых добавьте ключ OpenAI' }
+    return { tone: 'ok', text: 'Голосовые и текстовые заказы включены' }
+})
 
 async function testTelegram() {
     testing.value = true
@@ -212,6 +250,71 @@ onMounted(load)
                       }"></span>
                 <a v-if="shopBotLine.link" :href="shopBotLine.link" target="_blank" class="underline">{{ shopBotLine.text }}</a>
                 <span v-else :class="shopBotLine.tone === 'err' ? 'text-tomato-500' : 'text-ink-500'">{{ shopBotLine.text }}</span>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-6 space-y-4 lg:col-span-2">
+            <div class="font-display font-bold">Заказ голосом и текстом (ИИ)</div>
+            <p class="text-sm text-ink-500">
+                Клиент отправляет голосовое или пишет «два борща и том ям на завтра к обеду». Бот распознаёт речь,
+                находит блюда в меню и показывает, какой будет корзина. Корзина меняется только после «Да».
+                Пожелания (время, «без лука») попадают в комментарий заказа.
+                В меню бота есть кнопка «📋 Меню списком» — всё меню одним сообщением, чтобы читать с экрана.
+            </p>
+
+            <label class="flex items-center gap-2 text-sm">
+                <input v-model="form.aiOrdersEnabled" type="checkbox" />
+                Принимать заказы голосом и свободным текстом
+            </label>
+
+            <div class="grid md:grid-cols-2 gap-4">
+                <div>
+                    <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Ключ Anthropic (Claude) — разбор заказа</label>
+                    <div class="mt-1 flex gap-2">
+                        <input v-model="form.anthropicApiKey" type="password" autocomplete="off"
+                               :placeholder="aiKeys.anthropic ? 'задан — оставьте пустым, чтобы не менять' : 'sk-ant-…'"
+                               class="flex-1 rounded-xl border border-ink-200 px-4 py-2.5 text-sm focus:outline-none focus:border-ink-900" />
+                        <Button v-if="aiKeys.anthropic" icon="pi pi-trash" text severity="secondary" title="Удалить ключ" @click="clearKey('anthropicApiKey')" />
+                    </div>
+                    <div class="mt-1 text-xs text-ink-400">console.anthropic.com → API Keys</div>
+                </div>
+                <div>
+                    <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Ключ OpenAI — распознавание голоса</label>
+                    <div class="mt-1 flex gap-2">
+                        <input v-model="form.openaiApiKey" type="password" autocomplete="off"
+                               :placeholder="aiKeys.openai ? 'задан — оставьте пустым, чтобы не менять' : 'sk-…'"
+                               class="flex-1 rounded-xl border border-ink-200 px-4 py-2.5 text-sm focus:outline-none focus:border-ink-900" />
+                        <Button v-if="aiKeys.openai" icon="pi pi-trash" text severity="secondary" title="Удалить ключ" @click="clearKey('openaiApiKey')" />
+                    </div>
+                    <div class="mt-1 text-xs text-ink-400">platform.openai.com → API keys. Claude не принимает аудио, поэтому речь в текст переводит OpenAI.</div>
+                </div>
+            </div>
+
+            <button type="button" class="text-xs text-ink-500 underline" @click="aiAdvanced = !aiAdvanced">
+                {{ aiAdvanced ? 'Скрыть' : 'Модели (необязательно)' }}
+            </button>
+            <div v-if="aiAdvanced" class="grid md:grid-cols-2 gap-4">
+                <div>
+                    <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Модель Claude</label>
+                    <input v-model="form.aiModel" :placeholder="aiDefaults.model"
+                           class="mt-1 w-full rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-ink-900" />
+                </div>
+                <div>
+                    <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Модель распознавания речи</label>
+                    <input v-model="form.aiSttModel" :placeholder="aiDefaults.sttModel"
+                           class="mt-1 w-full rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-mono focus:outline-none focus:border-ink-900" />
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 text-sm">
+                <span class="inline-block w-2 h-2 rounded-full"
+                      :class="{
+                          'bg-olive-500': aiLine.tone === 'ok',
+                          'bg-saffron-300': aiLine.tone === 'wait',
+                          'bg-tomato-500': aiLine.tone === 'err',
+                          'bg-ink-200': aiLine.tone === 'off',
+                      }"></span>
+                <span :class="aiLine.tone === 'err' ? 'text-tomato-500' : 'text-ink-500'">{{ aiLine.text }}</span>
             </div>
         </div>
     </div>

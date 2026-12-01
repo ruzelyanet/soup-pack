@@ -189,6 +189,15 @@ export interface RequestSetting {
     /** Магазин в Telegram-боте для клиентов (тот же Bot token). */
     shopBotEnabled?: boolean
     shopBotGreeting?: string | null
+    /** Заказ голосом и текстом в боте (ИИ). */
+    aiOrdersEnabled?: boolean
+    openaiApiKey?: string | null
+    anthropicApiKey?: string | null
+    openaiApiKeySet?: boolean
+    anthropicApiKeySet?: boolean
+    aiModel?: string | null
+    aiSttModel?: string | null
+    aiDefaults?: { model: string; sttModel: string }
     /** Состояние бота на сервере (только чтение). */
     shopBot?: {
         state: 'off' | 'starting' | 'running' | 'error'

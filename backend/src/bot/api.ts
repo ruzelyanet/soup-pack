@@ -20,7 +20,13 @@ export type TgMessage = {
     location?: TgLocation
     venue?: { location: TgLocation; title?: string; address?: string }
     photo?: Array<{ file_id: string; width: number; height: number }>
+    /** Голосовое сообщение (OGG/Opus). */
+    voice?: TgVoice
+    /** Аудиофайл (например, переслали запись). */
+    audio?: TgVoice & { file_name?: string }
 }
+
+export type TgVoice = { file_id: string; duration: number; mime_type?: string; file_size?: number }
 
 export type TgCallbackQuery = {
     id: string
@@ -155,6 +161,20 @@ export class TelegramApi {
 
     getMe() {
         return this.call<TgUser>('getMe')
+    }
+
+    getFile(fileId: string) {
+        return this.call<{ file_id: string; file_path?: string; file_size?: number }>('getFile', { file_id: fileId })
+    }
+
+    /** Скачать файл по file_id (голосовые до 20 МБ — лимит Bot API). */
+    async downloadFile(fileId: string): Promise<{ buffer: Buffer; filename: string }> {
+        const f = await this.getFile(fileId)
+        if (!f.file_path) throw new TelegramApiError('getFile', 404, 'file_path is empty')
+        const url = this.base.replace('/bot', '/file/bot') + '/' + f.file_path
+        const res = await fetch(url, { signal: AbortSignal.timeout(60_000) })
+        if (!res.ok) throw new TelegramApiError('downloadFile', res.status, res.statusText)
+        return { buffer: Buffer.from(await res.arrayBuffer()), filename: f.file_path.split('/').pop() || 'voice.ogg' }
     }
 
     /** sendPhoto: URL/file_id — JSON-запросом, локальный файл — multipart-загрузкой. */

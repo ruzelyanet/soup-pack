@@ -6,6 +6,10 @@ export type CheckoutStep = 'name' | 'phone' | 'address' | 'address_details' | 'c
 /** Последние данные клиента — подставляются кнопками при следующем заказе. */
 export type Profile = { fullName?: string; phone?: string; address?: string }
 
+/** Черновик корзины из голосового/текста: применяется только после «Да». */
+export type AiDraft = { cart: CartLine[]; note: string | null; heard: string; createdAt: number }
+export type AiState = { draft?: AiDraft | null; /** Пожелания клиента → в комментарий заказа. */ note?: string | null }
+
 export type BotSession = {
     chatId: string
     username?: string | null
@@ -15,6 +19,7 @@ export type BotSession = {
     form: CheckoutForm
     profile: Profile
     lastOrderCode?: string | null
+    ai: AiState
 }
 
 export interface SessionStore {
@@ -25,7 +30,7 @@ export interface SessionStore {
 const UID = 'api::telegram-session.telegram-session'
 
 function blank(chatId: string): BotSession {
-    return { chatId, cart: [], step: null, form: {}, profile: {}, lastOrderCode: null }
+    return { chatId, cart: [], step: null, form: {}, profile: {}, lastOrderCode: null, ai: {} }
 }
 
 function fromRow(row: any): BotSession {
@@ -40,6 +45,7 @@ function fromRow(row: any): BotSession {
         form: row.form && typeof row.form === 'object' ? row.form : {},
         profile: row.profile && typeof row.profile === 'object' ? row.profile : {},
         lastOrderCode: row.lastOrderCode ?? null,
+        ai: row.ai && typeof row.ai === 'object' ? row.ai : {},
     }
 }
 
@@ -68,6 +74,7 @@ export class DbSessionStore implements SessionStore {
             form: s.form,
             profile: s.profile,
             lastOrderCode: s.lastOrderCode ?? null,
+            ai: s.ai ?? {},
         }
         const q = this.strapi.db.query(UID)
         const row = await q.findOne({ where: { chatId: s.chatId }, select: ['id'] })

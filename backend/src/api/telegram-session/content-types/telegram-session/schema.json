@@ -11,6 +11,7 @@
     "step":          { "type": "string" },
     "form":          { "type": "json" },
     "profile":       { "type": "json" },
-    "lastOrderCode": { "type": "string" }
+    "lastOrderCode": { "type": "string" },
+    "ai":            { "type": "json" }
   }
 }

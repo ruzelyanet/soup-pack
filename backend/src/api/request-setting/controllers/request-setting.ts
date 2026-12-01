@@ -1,11 +1,20 @@
 import { factories } from '@strapi/strapi'
 import { sendTelegram } from '../../../utils/telegram'
 import { getShopBotStatus, syncShopBot } from '../../../bot'
+import { DEFAULT_MODEL, DEFAULT_STT_MODEL } from '../../../bot/ai'
 
 function sanitize(row: any) {
     if (!row) return row
-    const { telegramBotToken, ...rest } = row
-    return { ...rest, telegramBotTokenSet: Boolean(telegramBotToken), shopBot: getShopBotStatus() }
+    const { telegramBotToken, openaiApiKey, anthropicApiKey, ...rest } = row
+    return {
+        ...rest,
+        telegramBotTokenSet: Boolean(telegramBotToken),
+        // Ключ задан в админке или в переменных окружения сервера.
+        openaiApiKeySet: Boolean(openaiApiKey || process.env.OPENAI_API_KEY),
+        anthropicApiKeySet: Boolean(anthropicApiKey || process.env.ANTHROPIC_API_KEY),
+        aiDefaults: { model: DEFAULT_MODEL, sttModel: DEFAULT_STT_MODEL },
+        shopBot: getShopBotStatus(),
+    }
 }
 
 export default factories.createCoreController('api::request-setting.request-setting' as any, ({ strapi }: any) => ({
@@ -44,6 +53,15 @@ export default factories.createCoreController('api::request-setting.request-sett
         if ('telegramBotToken' in body && body.telegramBotToken) {
             patch.telegramBotToken = String(body.telegramBotToken)
         }
+        if ('aiOrdersEnabled' in body) patch.aiOrdersEnabled = Boolean(body.aiOrdersEnabled)
+        // Ключи: пустая строка — не трогать, null — удалить.
+        for (const k of ['openaiApiKey', 'anthropicApiKey'] as const) {
+            if (!(k in body)) continue
+            if (body[k] === null) patch[k] = null
+            else if (String(body[k]).trim()) patch[k] = String(body[k]).trim()
+        }
+        if ('aiModel' in body) patch.aiModel = String(body.aiModel || '').trim().slice(0, 100) || null
+        if ('aiSttModel' in body) patch.aiSttModel = String(body.aiSttModel || '').trim().slice(0, 100) || null
         const updated = await strapi.db.query('api::request-setting.request-setting').update({
             where: { id: row.id },
             data: patch,

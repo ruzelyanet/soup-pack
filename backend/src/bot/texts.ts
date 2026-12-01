@@ -138,7 +138,7 @@ export type CheckoutForm = {
     address?: string
 }
 
-export function confirmText(form: CheckoutForm, cart: CartView): string {
+export function confirmText(form: CheckoutForm, cart: CartView, note?: string | null): string {
     return [
         '📝 <b>Проверьте заказ</b>',
         '',
@@ -150,6 +150,7 @@ export function confirmText(form: CheckoutForm, cart: CartView): string {
             : '📍 Точка на карте не указана — уточним при звонке.',
         '',
         ...cart.lines.map((l) => `• ${escapeHtml(l.name)} × ${l.qty}`),
+        note ? `📝 Пожелание: ${escapeHtml(note)}` : '',
         '',
         cart.discountTotal > 0 ? `Скидка: −${fmtMoney(cart.discountTotal)}` : '',
         `<b>Итого: ${fmtMoney(cart.total)}</b>`,
@@ -168,10 +169,84 @@ export function contactText(c: ShopContactView): string {
     return lines.join('\n')
 }
 
-export function welcomeText(greeting: string, c: ShopContactView): string {
+export function welcomeText(greeting: string, c: ShopContactView, voice = false): string {
     const lines = [escapeHtml(greeting)]
     if (c.phone) lines.push('', `📞 Телефон магазина: <b>${escapeHtml(c.phone)}</b>`)
     if (c.workHours) lines.push(`🕒 ${escapeHtml(c.workHours)}`)
+    if (voice) lines.push('', '🎤 Можно заказать голосом: отправьте голосовое, например «два борща и один том ям». Список блюд — «📋 Меню списком».')
     lines.push('', 'Выберите категорию 👇')
     return lines.join('\n')
+}
+
+// ───────────── Меню списком и заказ голосом ─────────────
+
+export type MenuTextCategory = { name: string; items: Array<{ name: string; basePrice: number; finalPrice: number }> }
+
+/** «Категория → название — цена» без картинок. Делится на сообщения ≤ 3800 символов (лимит Telegram 4096). */
+export function menuText(menu: MenuTextCategory[], voiceHint: boolean): string[] {
+    const blocks: string[] = []
+    for (const c of menu) {
+        if (!c.items.length) continue
+        const lines = c.items.map((i) => {
+            const price = i.finalPrice > 0 && i.finalPrice < i.basePrice
+                ? `<s>${fmtMoney(i.basePrice)}</s> ${fmtMoney(i.finalPrice)}`
+                : fmtMoney(i.basePrice)
+            return `• ${escapeHtml(i.name)} — ${price}`
+        })
+        blocks.push(`<b>${escapeHtml(c.name)}</b>\n${lines.join('\n')}`)
+    }
+    if (!blocks.length) return ['Меню пока пустое. Загляните позже!']
+    const head = '📋 <b>Меню</b>'
+    const tail = voiceHint
+        ? '🎤 <b>Закажите голосом</b>: отправьте голосовое, например «два борща и один том ям». Можно и текстом.'
+        : 'Добавить в корзину можно через «📂 Категории».'
+    const out: string[] = []
+    let cur = head
+    for (const b of [...blocks, tail]) {
+        if ((cur + '\n\n' + b).length > 3800) { out.push(cur); cur = b } else cur += '\n\n' + b
+    }
+    out.push(cur)
+    return out
+}
+
+/** Применить разбор ИИ к корзине: итоговые количества упомянутых, остальное — как было (или очистить). */
+export function applyParsed(cart: CartLine[], items: Array<{ id: string; qty: number }>, clear: boolean): CartLine[] {
+    const next: CartLine[] = clear ? [] : cart.map((l) => ({ ...l }))
+    for (const it of items) {
+        const qty = Math.max(0, Math.min(MAX_QTY, Math.floor(it.qty)))
+        const idx = next.findIndex((l) => l.documentId === it.id)
+        if (qty === 0) { if (idx >= 0) next.splice(idx, 1) }
+        else if (idx >= 0) next[idx].qty = qty
+        else next.push({ documentId: it.id, qty })
+    }
+    return next
+}
+
+export function aiDraftText(opts: {
+    heard: string
+    fromVoice: boolean
+    view: CartView
+    before: CartLine[]
+    after: CartLine[]
+    unknown: string[]
+    note: string | null
+}): string {
+    const out: string[] = []
+    out.push(opts.fromVoice ? `🎤 Я услышал: <i>«${escapeHtml(truncate(opts.heard, 400))}»</i>` : '📝 Понял так:')
+    out.push('')
+    const changed = opts.view.lines.filter((l) => cartQty(opts.before, l.documentId) !== l.qty)
+    const removed = opts.before.filter((b) => !opts.after.some((a) => a.documentId === b.documentId))
+    out.push('<b>Корзина будет такой:</b>')
+    for (const l of opts.view.lines) {
+        const mark = changed.some((c) => c.documentId === l.documentId) ? ' 🆕' : ''
+        out.push(`• ${escapeHtml(l.name)} × ${l.qty} — ${fmtMoney(l.basePrice * l.qty)}${mark}`)
+    }
+    if (!opts.view.lines.length) out.push('(пусто)')
+    if (removed.length) out.push(`Уберу: ${removed.length} ${removed.length === 1 ? 'позицию' : 'позиции'}`)
+    if (opts.view.discountTotal > 0) out.push(`Скидка: −${fmtMoney(opts.view.discountTotal)}`)
+    out.push(`<b>Итого: ${fmtMoney(opts.view.total)}</b>`)
+    if (opts.unknown.length) out.push('', `❓ Не нашёл в меню: ${escapeHtml(opts.unknown.join(', '))}`)
+    if (opts.note) out.push('', `📝 Пожелание: ${escapeHtml(opts.note)}`)
+    out.push('', 'Всё верно?')
+    return out.join('\n')
 }

@@ -9,6 +9,8 @@
  *
  * Переменные окружения не обязательны. TELEGRAM_SHOP_BOT_ENABLED=false — запретить запуск на этой машине
  * (например, локально при копии боевой базы), TELEGRAM_SHOP_API_ROOT — свой адрес Bot API.
+ * Заказ голосом/текстом (ИИ): галочка и ключи там же; ключи можно задать и переменными
+ * OPENAI_API_KEY / ANTHROPIC_API_KEY (значение из админки важнее).
  * Подробности — docs/telegram-bot.md.
  */
 import { TelegramApi, TelegramApiError } from './api'
@@ -16,6 +18,7 @@ import { ShopBot, COMMANDS } from './bot'
 import { StrapiCatalog } from './catalog'
 import { DbSessionStore } from './session'
 import { StrapiPhotoStore, preloadSharp } from './photos'
+import { OrderAi, type AiConfig } from './ai'
 
 const POLL_TIMEOUT_SEC = 30
 const SETTINGS_UID = 'api::request-setting.request-setting'
@@ -59,8 +62,20 @@ export function stopShopBot(): Promise<void> {
     return queue
 }
 
+/** Настройки ИИ из админки; ключи — с запасным вариантом из окружения. */
+export function aiConfigFrom(s: any): AiConfig {
+    return {
+        enabled: s?.aiOrdersEnabled === true,
+        openaiApiKey: String(s?.openaiApiKey || process.env.OPENAI_API_KEY || '').trim() || null,
+        anthropicApiKey: String(s?.anthropicApiKey || process.env.ANTHROPIC_API_KEY || '').trim() || null,
+        sttModel: s?.aiSttModel || null,
+        model: s?.aiModel || null,
+    }
+}
+
 async function doSync(strapi: any) {
     const s = await strapi.db.query(SETTINGS_UID).findOne({ where: {} })
+    const ai = new OrderAi(aiConfigFrom(s))
     const token = String(s?.telegramBotToken || '').trim()
     const greeting = String(s?.shopBotGreeting || '').trim()
 
@@ -86,11 +101,12 @@ async function doSync(strapi: any) {
     // После ошибки (например, неверный токен) повторное сохранение формы перезапускает бота.
     if (runner && runner.token === token && status.state !== 'error') {
         runner.bot.setGreeting(greeting)
+        runner.bot.setAi(ai)
         return
     }
 
     if (runner) await runner.stop()
-    runner = start(strapi, token, greeting)
+    runner = start(strapi, token, greeting, ai)
 }
 
 const REASON_TEXT: Record<NonNullable<ShopBotStatus['reason']>, string> = {
@@ -99,7 +115,7 @@ const REASON_TEXT: Record<NonNullable<ShopBotStatus['reason']>, string> = {
     env_disabled: 'TELEGRAM_SHOP_BOT_ENABLED=false в .env',
 }
 
-function start(strapi: any, token: string, greeting: string): Runner {
+function start(strapi: any, token: string, greeting: string, ai: OrderAi): Runner {
     const api = new TelegramApi(token, process.env.TELEGRAM_SHOP_API_ROOT || undefined)
     const bot = new ShopBot({
         api,
@@ -109,6 +125,7 @@ function start(strapi: any, token: string, greeting: string): Runner {
         log: strapi.log,
         // file_id картинок — в БД, ключ с id бота (часть токена до двоеточия).
         photoStore: new StrapiPhotoStore(strapi, token.split(':')[0]),
+        ai,
     })
 
     const abort = new AbortController()

@@ -11,6 +11,11 @@
     "telegramChatIds":       { "type": "text" },
     "overdueCheckEnabled":   { "type": "boolean", "default": false },
     "shopBotEnabled":        { "type": "boolean", "default": true },
-    "shopBotGreeting":       { "type": "text" }
+    "shopBotGreeting":       { "type": "text" },
+    "aiOrdersEnabled":       { "type": "boolean", "default": false },
+    "openaiApiKey":          { "type": "string", "private": true },
+    "anthropicApiKey":       { "type": "string", "private": true },
+    "aiModel":               { "type": "string" },
+    "aiSttModel":            { "type": "string" }
   }
 }

@@ -100,6 +100,7 @@ class FakeCatalog implements CatalogPort {
         return { cart, lines, subtotal: total, discountTotal: 0, total }
     }
     async contact() { return { phone: '+998 71 200 00 00', workHours: '9:00–21:00', city: 'Ташкент' } }
+    async menu() { return [{ name: 'Супы', items: products.map((p) => ({ id: p.id, name: p.name, basePrice: p.basePrice, finalPrice: p.finalPrice })) }] }
     async placeOrder(input: PlaceOrderInput) {
         this.placed.push(input)
         return { code: 'SP-000001-11', total: 30000 }
