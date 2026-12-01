@@ -64,6 +64,15 @@ const ALL: MenuGroup[] = [
         ],
     },
     {
+        heading: 'Финансы',
+        items: [
+            { to: '/finance/expenses',  icon: 'pi-shopping-cart', label: 'Расходы',        roles: ['manager', 'duty'] },
+            { to: '/finance/cash',      icon: 'pi-money-bill',    label: 'Касса',          roles: ['manager', 'duty'] },
+            { to: '/finance/recurring', icon: 'pi-replay',        label: 'Повторяющиеся',  roles: ['manager'] },
+            { to: '/finance/costing',   icon: 'pi-calculator',    label: 'Себестоимость',  roles: ['manager'] },
+        ],
+    },
+    {
         heading: 'Персонал',
         items: [
             { to: '/employees', icon: 'pi-id-card', label: 'Сотрудники', roles: ['manager'] },

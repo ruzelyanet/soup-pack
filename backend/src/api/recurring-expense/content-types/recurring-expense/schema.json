@@ -1,0 +1,24 @@
+{
+  "kind": "collectionType",
+  "collectionName": "recurring_expenses",
+  "info": { "singularName": "recurring-expense", "pluralName": "recurring-expenses", "displayName": "Повторяющийся расход" },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "name":      { "type": "string", "required": true },
+    "amount":    { "type": "integer", "required": true },
+    "method":    { "type": "enumeration", "enum": ["cash", "card", "click", "payme", "transfer"], "default": "transfer", "required": true },
+    "supplier":  { "type": "string" },
+    "comment":   { "type": "text" },
+    "frequency": { "type": "enumeration", "enum": ["daily", "weekly", "monthly", "yearly"], "default": "monthly", "required": true },
+    "interval":  { "type": "integer", "default": 1, "required": true },
+    "startsOn":  { "type": "date", "required": true },
+    "endsOn":    { "type": "date" },
+    "nextRunOn": { "type": "date" },
+    "lastRunOn": { "type": "date" },
+    "active":    { "type": "boolean", "default": true },
+
+    "category":          { "type": "relation", "relation": "manyToOne", "target": "api::expense-category.expense-category" },
+    "paidBy":            { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" },
+    "createdByEmployee": { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" }
+  }
+}

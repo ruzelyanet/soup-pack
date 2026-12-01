@@ -1,0 +1,27 @@
+{
+  "kind": "collectionType",
+  "collectionName": "expenses",
+  "info": { "singularName": "expense", "pluralName": "expenses", "displayName": "Расход" },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "code":           { "type": "string", "unique": true, "required": true },
+    "amount":         { "type": "integer", "required": true },
+    "method":         { "type": "enumeration", "enum": ["cash", "card", "click", "payme", "transfer"], "required": true },
+    "status":         { "type": "enumeration", "enum": ["completed", "cancelled"], "default": "completed", "required": true },
+    "spentAt":        { "type": "datetime", "required": true },
+    "supplier":       { "type": "string" },
+    "comment":        { "type": "text" },
+    "receipt":        { "type": "media", "multiple": false, "allowedTypes": ["images", "files"] },
+    "scheduledFor":   { "type": "date" },
+    "idempotencyKey": { "type": "string", "unique": true },
+    "cancelledAt":    { "type": "datetime" },
+    "cancelReason":   { "type": "string" },
+
+    "category":          { "type": "relation", "relation": "manyToOne", "target": "api::expense-category.expense-category" },
+    "paidBy":            { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" },
+    "createdByEmployee": { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" },
+    "cancelledBy":       { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" },
+    "order":             { "type": "relation", "relation": "manyToOne", "target": "api::order.order" },
+    "recurringExpense":  { "type": "relation", "relation": "manyToOne", "target": "api::recurring-expense.recurring-expense" }
+  }
+}

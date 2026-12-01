@@ -17,6 +17,7 @@
         "orderSetId":          { "type": "integer" },
         "setInstance":         { "type": "string" },
         "discounts":           { "type": "json" },
-        "fromSetName":         { "type": "string" }
+        "fromSetName":         { "type": "string" },
+        "unitCost":            { "type": "integer" }
     }
 }

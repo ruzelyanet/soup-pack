@@ -376,6 +376,22 @@ export default {
             strapi.log.error(e?.stack || '')
         }
 
+        try {
+            await strapi.service('api::finance.finance').ensureDefaultCategories()
+        } catch (e: any) {
+            strapi.log.error('[finance] categories FAILED: ' + (e?.message || e))
+        }
+
+        // Повторяющиеся расходы: проверяем расписание при старте и каждые 10 минут.
+        const runRecurring = () => {
+            strapi.service('api::finance.finance').runDue().catch((e: any) => {
+                strapi.log.error('[finance] recurring FAILED: ' + (e?.message || e))
+            })
+        }
+        const recurringStart = setTimeout(runRecurring, 15_000)
+        const recurringTimer = setInterval(runRecurring, 10 * 60_000)
+        strapi.server.httpServer.on('close', () => { clearTimeout(recurringStart); clearInterval(recurringTimer) })
+
         // Планировщик просроченных заявок (каждую минуту; настройки читаются внутри).
         const overdueTimer = setInterval(() => { scanOverdueRequests(strapi) }, 60_000)
         strapi.server.httpServer.on('close', () => clearInterval(overdueTimer))

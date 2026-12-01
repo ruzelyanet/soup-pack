@@ -1,0 +1,14 @@
+{
+  "kind": "collectionType",
+  "collectionName": "ingredients",
+  "info": { "singularName": "ingredient", "pluralName": "ingredients", "displayName": "Ингредиент" },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "name":           { "type": "string", "required": true },
+    "unit":           { "type": "enumeration", "enum": ["kg", "l", "pcs"], "default": "kg", "required": true },
+    "price":          { "type": "integer", "default": 0, "required": true },
+    "active":         { "type": "boolean", "default": true },
+    "comment":        { "type": "text" },
+    "priceUpdatedAt": { "type": "datetime" }
+  }
+}

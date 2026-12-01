@@ -1,0 +1,13 @@
+{
+  "kind": "collectionType",
+  "collectionName": "product_recipes",
+  "info": { "singularName": "product-recipe", "pluralName": "product-recipes", "displayName": "Рецептура продукта" },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "productDocumentId": { "type": "string", "unique": true, "required": true },
+    "lines":             { "type": "json" },
+    "extraCost":         { "type": "integer", "default": 0 },
+    "note":              { "type": "text" },
+    "updatedByEmployee": { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" }
+  }
+}

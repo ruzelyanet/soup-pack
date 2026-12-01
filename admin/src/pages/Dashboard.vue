@@ -6,6 +6,8 @@ import OrdersGeo from '@/components/OrdersGeo.vue'
 import { Orders, type DashboardData, type Order } from '@/services/resources'
 import { Settings } from '@/services/settings'
 import { useOrdersFeed } from '@/stores/ordersFeed'
+import { useAuth } from '@/stores/auth'
+import { Finance, type FinanceReport } from '@/services/finance'
 
 /* ───────────── Период ───────────── */
 const PERIODS: PeriodKey[] = ['today', 'yesterday', 'week', 'month', 'this-month', 'year', 'null', 'other']
@@ -61,12 +63,38 @@ const loading = ref(true)
 const refreshing = ref(false)
 const err = ref<string | null>(null)
 
+/* Прибыль — только для главного. Ошибка не ломает остальной дашборд. */
+const auth = useAuth()
+const isManager = computed(() => auth.role === 'manager')
+const fin = ref<FinanceReport | null>(null)
+async function fetchFinance(my: number) {
+    if (!isManager.value) return
+    const r = range.value
+    try {
+        const data = await Finance.report(r ? { from: r[0].toISOString(), to: r[1].toISOString() } : {})
+        if (my === seq) fin.value = data
+    } catch { if (my === seq) fin.value = null }
+}
+const finCards = computed(() => {
+    const f = fin.value
+    if (!f) return []
+    return [
+        { label: 'Выручка', value: f.revenue, hint: `${f.ordersCount} заказов` },
+        { label: 'Себестоимость', value: -f.cogs, hint: 'продукты и упаковка по рецептурам' },
+        { label: 'Валовая прибыль', value: f.grossProfit, hint: f.grossMarginPercent != null ? `${f.grossMarginPercent}% от выручки` : '' },
+        { label: 'Расходы', value: -f.operatingExpenses, hint: 'аренда, зарплаты, доставка…' },
+        { label: 'Чистая прибыль', value: f.netProfit, hint: f.netMarginPercent != null ? `${f.netMarginPercent}% от выручки` : '', strong: true },
+    ]
+})
+const finMaxCategory = computed(() => Math.max(1, ...(fin.value?.byCategory || []).map((c) => c.total)))
+
 let seq = 0
 async function fetchData() {
     const my = ++seq
     refreshing.value = true
     err.value = null
     const r = range.value
+    fetchFinance(my)
     try {
         const [o, data] = await Promise.all([
             Orders.list({ sort: 'createdAt:desc', populate: ['client'], 'pagination[pageSize]': 6 }),
@@ -236,6 +264,68 @@ function timeAgo(iso?: string) {
                 <template v-if="loading">
                     <div v-for="i in 6" :key="'s' + i" class="bg-white rounded-2xl p-5 h-[112px] animate-pulse"></div>
                 </template>
+            </div>
+        </section>
+
+        <!-- ───── Прибыль (только главный) ───── -->
+        <section v-if="isManager && fin" :class="refreshing && !loading ? 'opacity-60 transition-opacity' : 'transition-opacity'">
+            <div class="flex items-baseline gap-2 mb-3 flex-wrap">
+                <h2 class="font-display font-bold text-lg m-0">Прибыль {{ periodLabel }}</h2>
+                <RouterLink to="/finance/expenses" class="text-xs font-semibold text-tomato-600 no-underline">Расходы →</RouterLink>
+                <RouterLink to="/finance/costing" class="text-xs font-semibold text-tomato-600 no-underline">Себестоимость →</RouterLink>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-5">
+                <div v-for="k in finCards" :key="k.label" class="bg-white rounded-2xl p-5" :class="k.strong ? 'ring-2 ring-ink-900' : ''">
+                    <div class="text-xs font-bold uppercase tracking-wider text-ink-400">{{ k.label }}</div>
+                    <div class="font-display font-extrabold text-2xl mt-2 truncate"
+                         :class="k.strong ? (k.value < 0 ? 'text-tomato-600' : 'text-olive-600') : k.value < 0 ? 'text-ink-500' : ''">
+                        {{ k.value < 0 ? '−' : '' }}{{ fmt(Math.abs(k.value)) }}
+                    </div>
+                    <div class="text-[11px] text-ink-400 mt-1 truncate">{{ k.hint }}</div>
+                </div>
+            </div>
+            <div v-if="fin.coverage.unitsWithoutCost > 0"
+                 class="mt-3 rounded-xl bg-saffron-300/20 text-ink-700 text-sm px-4 py-3">
+                У {{ fin.coverage.productsWithoutCost }} {{ fin.coverage.productsWithoutCost === 1 ? 'продукта' : 'продуктов' }} не заполнена рецептура:
+                {{ num(fin.coverage.unitsWithoutCost) }} из {{ num(fin.coverage.unitsSold) }} проданных шайб посчитаны без себестоимости,
+                поэтому прибыль завышена.
+                <RouterLink to="/finance/costing" class="font-semibold text-tomato-600">Заполнить</RouterLink>
+            </div>
+            <div class="grid lg:grid-cols-2 gap-5 mt-5">
+                <div class="bg-white rounded-2xl p-6">
+                    <div class="font-display font-bold">Расходы по категориям</div>
+                    <div class="text-xs text-ink-400 mb-4">закуп показан отдельно — он уже внутри себестоимости</div>
+                    <div v-if="!fin.byCategory.length" class="text-sm text-ink-400 py-4 text-center">Расходов за период нет.</div>
+                    <div v-else class="space-y-2.5">
+                        <div v-for="c in fin.byCategory" :key="String(c.id)" class="flex items-center gap-3">
+                            <span class="size-2.5 rounded-full shrink-0" :style="{ background: c.color || '#9aa3a8' }" />
+                            <div class="flex-1 min-w-0">
+                                <div class="flex justify-between gap-2 text-sm">
+                                    <span class="truncate">{{ c.name }}<span v-if="c.kind === 'purchase'" class="text-[10px] text-ink-400 ml-1">закуп</span></span>
+                                    <span class="font-semibold whitespace-nowrap">{{ fmt(c.total) }}</span>
+                                </div>
+                                <div class="h-1.5 bg-ink-100 rounded-full mt-1 overflow-hidden">
+                                    <div class="h-full rounded-full" :style="{ width: `${(c.total / finMaxCategory) * 100}%`, background: c.color || '#9aa3a8' }" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl p-6">
+                    <div class="font-display font-bold">Движение денег</div>
+                    <div class="text-xs text-ink-400 mb-4">реальные поступления и все траты за период, включая закуп</div>
+                    <div class="space-y-3 text-sm">
+                        <div class="flex justify-between"><span>Поступило от клиентов</span><span class="font-semibold">{{ fmt(fin.cashFlow.receipts) }}</span></div>
+                        <div class="flex justify-between"><span>Операционные расходы</span><span class="font-semibold">−{{ fmt(fin.operatingExpenses) }}</span></div>
+                        <div class="flex justify-between"><span>Закуп продуктов и упаковки</span><span class="font-semibold">−{{ fmt(fin.purchases) }}</span></div>
+                        <div class="flex justify-between border-t border-ink-100 pt-3">
+                            <span class="font-semibold">Итого</span>
+                            <span class="font-display font-extrabold text-lg" :class="fin.cashFlow.net < 0 ? 'text-tomato-600' : 'text-olive-600'">
+                                {{ fin.cashFlow.net < 0 ? '−' : '' }}{{ fmt(Math.abs(fin.cashFlow.net)) }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 

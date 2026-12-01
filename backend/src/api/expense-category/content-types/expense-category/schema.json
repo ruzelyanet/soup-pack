@@ -1,0 +1,13 @@
+{
+  "kind": "collectionType",
+  "collectionName": "expense_categories",
+  "info": { "singularName": "expense-category", "pluralName": "expense-categories", "displayName": "Категория расходов" },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "name":   { "type": "string", "required": true },
+    "kind":   { "type": "enumeration", "enum": ["operating", "purchase"], "default": "operating", "required": true },
+    "color":  { "type": "string" },
+    "sort":   { "type": "integer", "default": 0 },
+    "active": { "type": "boolean", "default": true }
+  }
+}

@@ -157,7 +157,7 @@ export default factories.createCoreService('api::order.order', ({ strapi }) => (
             address: input.address ?? null,
             lat: input.lat ?? null,
             lng: input.lng ?? null,
-            items: lineItemsFromQuote(q),
+            items: lineItemsFromQuote(q, await unitCostsForQuote(strapi, q)),
             client: client.documentId,
             source: options.source,
             paidAmount: 0,
@@ -261,11 +261,12 @@ export default factories.createCoreService('api::order.order', ({ strapi }) => (
         }
 
         const totalBefore = Number(before.total || 0)
+        const unitCosts = await unitCostsForQuote(strapi, q)
 
         await strapi.db.transaction(async () => {
             const updated = await strapi.documents('api::order.order').update({
                 documentId: before.documentId,
-                data: { ...next, items: lineItemsFromQuote(q), client: client.documentId } as any,
+                data: { ...next, items: lineItemsFromQuote(q, unitCosts), client: client.documentId } as any,
             } as any)
             if (!updated) throw new ApplicationError('order update failed')
 
@@ -481,8 +482,10 @@ function totalsFromQuote(q: any) {
 }
 
 /** Компонент order.line со всеми полями расчёта + legacy-поля для совместимости. */
-function lineItemsFromQuote(q: any) {
+function lineItemsFromQuote(q: any, unitCosts?: Map<number, number | null>) {
     return (q.lines as any[]).map((l: any) => ({
+        // Снимок себестоимости штуки на момент заказа — для отчёта о прибыли.
+        unitCost: l.productId ? (unitCosts?.get(Number(l.productId)) ?? null) : null,
         product: l.productId,
         name: l.name,
         price: l.unitPrice,
@@ -499,6 +502,16 @@ function lineItemsFromQuote(q: any) {
         setDiscountPercent: (l.discounts as any[]).find((d: any) => d.level === 'set')?.benefitValue ?? null,
         fromSetName: l.orderSetId ? ((l.discounts as any[]).find((d: any) => d.level === 'set')?.name ?? null) : null,
     }))
+}
+
+/** Себестоимость по рецептурам для строк расчёта. Ошибка не должна мешать оформить заказ. */
+async function unitCostsForQuote(strapi: any, q: any): Promise<Map<number, number | null>> {
+    try {
+        const ids = (q.lines as any[]).map((l: any) => Number(l.productId)).filter(Boolean)
+        return await strapi.service('api::finance.costing').unitCostsByProductIds(ids)
+    } catch {
+        return new Map()
+    }
 }
 
 /** Плоские записи order-discount (по строке и скидке) — для отчётов. */

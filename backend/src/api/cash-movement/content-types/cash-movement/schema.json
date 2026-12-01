@@ -1,0 +1,21 @@
+{
+  "kind": "collectionType",
+  "collectionName": "cash_movements",
+  "info": { "singularName": "cash-movement", "pluralName": "cash-movements", "displayName": "Движение наличных" },
+  "options": { "draftAndPublish": false },
+  "attributes": {
+    "code":         { "type": "string", "unique": true, "required": true },
+    "kind":         { "type": "enumeration", "enum": ["handover", "withdrawal", "deposit"], "required": true },
+    "amount":       { "type": "integer", "required": true },
+    "status":       { "type": "enumeration", "enum": ["completed", "cancelled"], "default": "completed", "required": true },
+    "movedAt":      { "type": "datetime", "required": true },
+    "comment":      { "type": "text" },
+    "cancelledAt":  { "type": "datetime" },
+    "cancelReason": { "type": "string" },
+
+    "fromEmployee":      { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" },
+    "toEmployee":        { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" },
+    "createdByEmployee": { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" },
+    "cancelledBy":       { "type": "relation", "relation": "manyToOne", "target": "api::employee.employee" }
+  }
+}
