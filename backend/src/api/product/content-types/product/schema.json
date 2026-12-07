@@ -11,6 +11,7 @@
     "weight":      { "type": "integer" },
     "price":       { "type": "decimal", "required": true },
     "available":   { "type": "boolean", "default": true },
+    "thirdParty":  { "type": "boolean", "default": false },
     "tags":        { "type": "json" },
     "image":       { "type": "media", "multiple": false, "allowedTypes": ["images"] },
     "gallery":     { "type": "media", "multiple": true, "allowedTypes": ["images"] },

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCatalog } from '@/stores/catalog'
 import { useCart } from '@/stores/cart'
+import { setInStock } from '@/utils/stock'
 import SoupPuck from '@/components/SoupPuck.vue'
 import { productImg } from '@/services/api'
 import Icon from '@/components/Icon.vue'
@@ -119,7 +120,11 @@ function addSet() {
         <div class="flex-1 min-h-6"></div>
 
         <div class="sticky bottom-0 bg-sf rounded-t-[26px] px-4 pt-3 pb-5 shadow-[0_-10px_30px_-16px_rgba(0,0,0,0.45)]">
-            <button type="button" @click="addSet"
+            <button v-if="!setInStock(set)" type="button" disabled
+                    class="w-full h-14 rounded-[18px] bg-sf2 text-fnt font-extrabold text-[16px]">
+                Нет в наличии
+            </button>
+            <button v-else type="button" @click="addSet"
                     class="w-full h-14 rounded-[18px] bg-acc text-white font-extrabold text-[16px]">
                 В корзину · {{ fmt((set.pricing?.finalPrice ?? 0) * qty) }}
             </button>

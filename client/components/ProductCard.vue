@@ -5,6 +5,7 @@ import SoupPuck from '@/components/SoupPuck.vue'
 import Icon from '@/components/Icon.vue'
 import { productImg, mediaUrl } from '@/services/api'
 import type { Product } from '@/types'
+import { inStock } from '@/utils/stock'
 
 const props = defineProps<{ product: Product }>()
 const cart = useCart()
@@ -32,6 +33,7 @@ function onTouchEnd(e: TouchEvent) {
 
 const qty = computed(() => cart.standaloneQty(props.product.id))
 const inCart = computed(() => qty.value > 0)
+const soldOut = computed(() => !inStock(props.product))
 
 /** Серверный расчёт — pricing (basePrice/finalPrice/discountPercent/label). Fallback — plain price. */
 const pricing = computed(() => (props.product as any).pricing || null)
@@ -68,7 +70,7 @@ function dec() {
             @touchstart.passive="onTouchStart"
             @touchend="onTouchEnd"
             class="relative h-[150px] flex items-center justify-center"
-            :class="tintClass"
+            :class="[tintClass, soldOut ? 'grayscale opacity-60' : '']"
         >
             <!-- ХИТ бейдж -->
             <span v-if="product.tags?.includes('хит')"
@@ -117,8 +119,12 @@ function dec() {
                     </span>
                 </div>
 
+                <span v-if="soldOut"
+                      class="h-11 px-3 rounded-[14px] bg-sf2 text-fnt font-bold text-[12px] leading-tight flex items-center text-center">
+                    Нет в наличии
+                </span>
                 <div
-                    v-if="inCart"
+                    v-else-if="inCart"
                     role="group"
                     aria-label="Количество"
                     class="flex items-center bg-acc text-white rounded-[14px] h-11"

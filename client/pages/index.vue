@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { useCatalog } from '@/stores/catalog'
 import { useAuth } from '@/stores/auth'
 import { useCart } from '@/stores/cart'
+import { inStock, setInStock } from '@/utils/stock'
 import { useUi } from '@/stores/ui'
 import ProductCard from '@/components/ProductCard.vue'
 import NotTried from '@/components/NotTried.vue'
@@ -64,6 +65,9 @@ useSeoMeta({
 
 const sets = computed(() => catalog.sets)
 
+/** Сперва в наличии, «нет в наличии» — в конце (sort стабильный). */
+const byStock = (list: Product[]) => [...list].sort((a, b) => Number(!inStock(a)) - Number(!inStock(b)))
+
 /** Товары секции: для «Хитов» — тег «хит», для «Наборов» — пусто (рендерим наборы), иначе — ручной список. */
 function sectionProducts(s: HomeSection): Product[] {
     if (s.isSets) return []
@@ -72,11 +76,8 @@ function sectionProducts(s: HomeSection): Product[] {
         : s.fromCategory && s.category
             ? catalog.products.filter((p) => p.category?.id === s.category!.id)
             : null
-    if (auto) {
-        const av = auto.filter((p) => p.available !== false)
-        return s.limit ? av.slice(0, s.limit) : av
-    }
-    return (s.products || []).filter((p) => p.available !== false)
+    const list = byStock(auto ?? s.products ?? [])
+    return auto && s.limit ? list.slice(0, s.limit) : list
 }
 
 /** Пункты меню — только видимые + непустые секции. */
@@ -320,7 +321,8 @@ function fmt(v: number) {
                                 </span>
                             </div>
                             <!-- Кнопка внутри ссылки на набор: .prevent.stop — добавляем в корзину, а не открываем набор -->
-                            <button type="button" :aria-label="`Добавить набор «${os.name}» в корзину`"
+                            <span v-if="!setInStock(os)" class="text-[12px] font-bold text-deepmut text-right">Нет в наличии</span>
+                            <button v-else type="button" :aria-label="`Добавить набор «${os.name}» в корзину`"
                                     @click.prevent.stop="cart.addSet(os, 1)"
                                     class="relative size-11 rounded-full bg-btr text-ink flex items-center justify-center active:scale-90 transition">
                                 <Icon name="plus" :size="20" :stroke="2.8" />

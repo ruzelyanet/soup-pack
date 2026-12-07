@@ -9,6 +9,8 @@ export interface Product extends Base {
     composition?: string[] | string | null
     weight?: number; price: number
     available: boolean; tags?: string[] | null
+    /** Чужой товар (перепродажа) — не продвигаем в «Новинках». */
+    thirdParty?: boolean
     category?: Category | null
     image?: { url: string } | null
     gallery?: Array<{ id: number; url: string }> | null

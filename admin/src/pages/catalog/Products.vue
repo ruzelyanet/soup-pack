@@ -121,8 +121,9 @@ function fmt(v: number) {
                     <template #body="{ data }">
                         <span class="rounded-full px-3 py-1 text-xs font-semibold"
                               :class="data.available ? 'bg-olive-500/15 text-olive-500' : 'bg-ink-100 text-ink-400'">
-                            {{ data.available ? 'В продаже' : 'Скрыт' }}
+                            {{ data.available ? 'В продаже' : 'Нет в наличии' }}
                         </span>
+                        <div v-if="data.thirdParty" class="mt-1 text-xs text-ink-400">Сторонний</div>
                     </template>
                 </Column>
             </DataTable>

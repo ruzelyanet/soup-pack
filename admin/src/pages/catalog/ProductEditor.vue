@@ -53,6 +53,7 @@ const form = reactive({
     composition: [] as string[],
     cookingMethod: '',
     available: true,
+    thirdParty: false,
 })
 
 /** Нормализуем в массив (legacy — строка). */
@@ -269,6 +270,7 @@ onMounted(async () => {
             composition: toArr(p.composition),
             cookingMethod: (p as any).cookingMethod || '',
             available: p.available,
+            thirdParty: !!p.thirdParty,
         })
         mainImage.value = mediaUrl(p.image?.url)
         pendingFile.value = null
@@ -404,6 +406,7 @@ async function save() {
         weight: form.weight,
         price: form.price,
         available: form.available,
+        thirdParty: form.thirdParty,
         // Strapi 5: relation на верхнем уровне ждёт documentId, а не numeric id.
         category: form.categoryId
             ? (categories.value.find((c) => c.id === form.categoryId)?.documentId ?? null)
@@ -478,6 +481,7 @@ function cancelEdit() {
         composition: toArr(p.composition),
         cookingMethod: (p as any).cookingMethod || '',
         available: p.available,
+        thirdParty: !!p.thirdParty,
     })
     mode.value = 'view'
 }
@@ -546,7 +550,9 @@ async function remove() {
                     <span v-for="t in (product.tags || []).filter((x) => !['хит'].includes(x))" :key="t"
                           class="bg-ink-100 text-ink-500 text-[11px] font-semibold px-2 py-1 rounded-full">{{ t }}</span>
                     <span v-if="!product.available"
-                          class="bg-ink-200 text-ink-500 text-[11px] font-semibold px-2 py-1 rounded-full">Скрыт</span>
+                          class="bg-ink-200 text-ink-500 text-[11px] font-semibold px-2 py-1 rounded-full">Нет в наличии</span>
+                    <span v-if="product.thirdParty"
+                          class="bg-ink-100 text-ink-500 text-[11px] font-semibold px-2 py-1 rounded-full">Сторонний</span>
                 </div>
                 <div>
                     <div class="font-display font-extrabold text-2xl">{{ product.name }}</div>
@@ -840,8 +846,20 @@ async function remove() {
                 </div>
                 <label class="inline-flex items-center gap-2 text-sm font-medium">
                     <input type="checkbox" v-model="form.available" class="size-5" />
-                    В продаже
+                    В наличии (снимите, если закончился)
                 </label>
+                <div>
+                    <label class="text-xs font-bold uppercase tracking-wider text-ink-400">Тип товара</label>
+                    <select v-model="form.thirdParty"
+                            class="mt-1 w-full rounded-xl border border-ink-200 px-4 py-3 focus:outline-none focus:border-ink-900 bg-white">
+                        <option :value="false">Собственное производство</option>
+                        <option :value="true">Сторонний товар (перепродажа)</option>
+                    </select>
+                    <p class="mt-1 text-xs text-ink-400">
+                        Сторонний — чужой товар, который мы просто продаём (напр. Coca-Cola).
+                        Он есть в меню и корзине, но не продвигается как наш: не попадает в «Новинки» и «Вы ещё не пробовали».
+                    </p>
+                </div>
 
                 <!-- История и план цен (только для существующего товара). -->
                 <div v-if="!isNew" class="pt-4 border-t border-ink-100 space-y-3">

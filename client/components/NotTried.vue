@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * «Вы ещё не пробовали»: новинки (добавлены за последние 30 дней или с тегом «новинка»)
- * и блюда, которых нет в истории заказов клиента. Без входа — только новинки.
+ * и блюда, которых нет в истории заказов клиента. Без входа — только новинки. Сторонние товары не показываем.
  */
 import { computed } from 'vue'
 import ProductCard from '@/components/ProductCard.vue'
@@ -25,7 +25,7 @@ const triedNames = computed(() => new Set(auth.myOrders.flatMap((o) => o.items.m
 const hasHistory = computed(() => auth.isAuthed && auth.myOrders.length > 0)
 
 const items = computed(() => {
-    const avail = catalog.products.filter((p) => p.available !== false)
+    const avail = catalog.products.filter((p) => p.available !== false && !p.thirdParty)
     const untried = (p: Product) => !triedIds.value.has(p.id) && !triedNames.value.has(p.name)
     const list = hasHistory.value
         ? avail.filter(untried)

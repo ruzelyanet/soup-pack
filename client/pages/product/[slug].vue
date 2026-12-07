@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCatalog } from '@/stores/catalog'
 import { useCart } from '@/stores/cart'
+import { inStock } from '@/utils/stock'
 import SoupPuck from '@/components/SoupPuck.vue'
 import { productImg, mediaUrl } from '@/services/api'
 import { compositionText as compositionOf, fmtSum, productPrice, productShareDescription, productShareImage } from '@/utils/seo'
@@ -120,6 +121,7 @@ const compositionText = computed(() => {
 
 const qtyInCart = computed(() => product.value ? cart.standaloneQty(product.value.id) : 0)
 const inCart = computed(() => qtyInCart.value > 0)
+const soldOut = computed(() => !inStock(product.value))
 const qty = computed(() => inCart.value ? qtyInCart.value : localQty.value)
 
 /** Серверный pricing — basePrice, finalPrice, discountPercent, label, endsAt. */
@@ -298,6 +300,11 @@ function addToCart() {
         <!-- Sticky CTA -->
         <div class="sticky bottom-0 bg-sf rounded-t-[26px] px-4 pt-3 flex gap-2.5 items-center shadow-[0_-10px_30px_-16px_rgba(0,0,0,0.45)]"
              style="padding-bottom: calc(env(safe-area-inset-bottom) + 20px);">
+            <button v-if="soldOut" type="button" disabled
+                    class="flex-1 h-14 rounded-[18px] bg-sf2 text-fnt font-extrabold text-[16px]">
+                Нет в наличии
+            </button>
+            <template v-else>
             <div role="group" aria-label="Количество"
                  class="flex items-center bg-sf2 rounded-[18px] h-14">
                 <button type="button" aria-label="Меньше" @click="dec"
@@ -310,6 +317,7 @@ function addToCart() {
                     class="flex-1 h-14 rounded-[18px] bg-acc text-white font-extrabold text-[16px]">
                 {{ inCart ? 'Открыть корзину' : 'В корзину' }} · {{ fmt(discountedPrice * qty) }}
             </button>
+            </template>
         </div>
     </section>
 

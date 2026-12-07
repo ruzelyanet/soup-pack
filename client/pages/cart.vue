@@ -3,6 +3,7 @@ definePageMeta({ ssr: false })
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCart, type CartItem } from '@/stores/cart'
+import { inStock } from '@/utils/stock'
 import { useCatalog } from '@/stores/catalog'
 import SoupPuck from '@/components/SoupPuck.vue'
 import { productImg } from '@/services/api'
@@ -81,7 +82,7 @@ const availableUpsell = computed(() => {
         return pct * 10 + hit        // скидка сильнее тега
     }
     return catalog.products
-        .filter((p) => !cart.items.some((i) => i.type === 'product' && i.refId === p.id))
+        .filter((p) => inStock(p) && !cart.items.some((i) => i.type === 'product' && i.refId === p.id))
         .slice()
         .sort((a, b) => score(b) - score(a))
 })

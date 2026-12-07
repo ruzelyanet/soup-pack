@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import Dialog from 'primevue/dialog'
 import { useCart } from '@/stores/cart'
+import { inStock } from '@/utils/stock'
 import { useCatalog } from '@/stores/catalog'
 import SoupPuck from '@/components/SoupPuck.vue'
 import Icon from '@/components/Icon.vue'
@@ -32,10 +33,10 @@ const activeCat = ref<CatKey>('soups')
 
 function productsOf(k: CatKey): Product[] {
     switch (k) {
-        case 'pasta':  return catalog.products.filter((p) => p.category?.slug === 'pasta')
-        case 'drinks': return catalog.products.filter((p) => p.category?.slug === 'drinks')
-        case 'hits':   return catalog.products.filter((p) => p.tags?.includes('хит'))
-        default:       return catalog.products.filter((p) => p.category?.slug === 'soups')
+        case 'pasta':  return catalog.products.filter((p) => inStock(p) && p.category?.slug === 'pasta')
+        case 'drinks': return catalog.products.filter((p) => inStock(p) && p.category?.slug === 'drinks')
+        case 'hits':   return catalog.products.filter((p) => inStock(p) && p.tags?.includes('хит'))
+        default:       return catalog.products.filter((p) => inStock(p) && p.category?.slug === 'soups')
     }
 }
 

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '@/services/api'
 import type { OrderSet, Product } from '@/types'
+import { inStock, setInStock } from '@/utils/stock'
 
 const STORAGE_KEY = 'souppack.cart.v2'
 const STORAGE_KEY_LEGACY = 'souppack.cart.v1'
@@ -117,6 +118,7 @@ export const useCart = defineStore('cart', () => {
     }
 
     function addProduct(product: Product, qty = 1) {
+        if (!inStock(product)) return
         const img = typeof product.image === 'string' ? product.image : product.image?.url
         const existing = items.value.find((i) => i.type === 'product' && i.refId === product.id)
         if (existing) existing.qty += qty
@@ -125,6 +127,7 @@ export const useCart = defineStore('cart', () => {
     }
 
     function addSet(set: OrderSet, qty = 1) {
+        if (!setInStock(set)) return
         const existing = items.value.find((i) => i.type === 'set' && i.refId === set.id)
         if (existing) existing.qty += qty
         else items.value.push({ type: 'set', refId: set.id, qty, name: set.name })

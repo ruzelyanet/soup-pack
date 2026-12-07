@@ -644,7 +644,7 @@ const img = (p?: Product | null) => mediaUrl(p?.image?.url)
                             <span class="flex-1 min-w-0">
                                 <span class="block font-semibold text-sm truncate">{{ p.name }}</span>
                                 <span class="block text-xs" :class="p.available === false ? 'text-tomato-600' : 'text-ink-400'">
-                                    {{ p.available === false ? 'Не в наличии — на сайте скрыто' : price(p) }}
+                                    {{ p.available === false ? 'Нет в наличии — на сайте без кнопки заказа' : price(p) }}
                                 </span>
                             </span>
                             <Button icon="pi pi-arrow-up" text rounded size="small" severity="secondary" :disabled="i === 0"

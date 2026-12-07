@@ -1,4 +1,5 @@
 import { useCart } from '@/stores/cart'
+import { inStock, setInStock } from '@/utils/stock'
 import { useCatalog } from '@/stores/catalog'
 import type { Order, OrderSet, Product } from '@/types'
 
@@ -17,8 +18,9 @@ export function useRepeatOrder() {
         if (!catalog.products.length) {
             try { await catalog.fetchAll(true) } catch { /* ниже вернём missing */ }
         }
-        const products = catalog.products as Product[]
-        const sets = catalog.sets as OrderSet[]
+        // Не в наличии — уходит в missing, как удалённые.
+        const products = (catalog.products as Product[]).filter(inStock)
+        const sets = (catalog.sets as OrderSet[]).filter(setInStock)
 
         const findProduct = (id: number, name?: string) =>
             (id ? products.find((p) => p.id === id) : undefined)

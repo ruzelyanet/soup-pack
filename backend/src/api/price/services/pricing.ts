@@ -972,6 +972,11 @@ export default ({ strapi }: Deps) => ({
                     for (const comp of s.items || []) {
                         const p = comp.product
                         if (!p?.id) continue
+                        if (p.available === false) {
+                            const err: any = new ApplicationError('order-set has unavailable product')
+                            err.details = { code: 'PRODUCT_UNAVAILABLE', orderSetId: sid, productId: p.id }
+                            throw err
+                        }
                         const { amount, priceId } = await this.resolveBasePrice(p.id, at)
                         if (!(amount > 0)) {
                             const err: any = new ApplicationError('product unavailable or has no price')

@@ -68,6 +68,8 @@ export interface Product {
     tint?: 'tom' | 'chi' | 'pum' | 'len' | 'spa' | 'col'
     category?: Category
     available: boolean
+    /** Чужой товар (перепродажа) — не продвигаем в «Новинках». */
+    thirdParty?: boolean
     tags?: string[]
     reheatSteps?: string[]
     nutrition?: { kcal?: number; protein?: number; fat?: number; carbs?: number }
