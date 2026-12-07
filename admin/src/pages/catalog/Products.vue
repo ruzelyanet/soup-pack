@@ -106,7 +106,15 @@ function fmt(v: number) {
                         </div>
                     </template>
                 </Column>
-                <Column field="name" header="Название" />
+                <Column header="Название">
+                    <template #body="{ data }">
+                        <div class="font-medium">{{ data.name }}</div>
+                        <span v-if="data.thirdParty"
+                              class="mt-1 inline-block rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold text-ink-500">
+                            Сторонний
+                        </span>
+                    </template>
+                </Column>
                 <Column field="categoryName" header="Категория" />
                 <Column field="weight" header="Вес, г" style="width: 100px" />
                 <Column header="Цена" style="width: 160px">
@@ -117,13 +125,12 @@ function fmt(v: number) {
                         </div>
                     </template>
                 </Column>
-                <Column header="Статус" style="width: 120px">
+                <Column header="Статус" style="width: 150px">
                     <template #body="{ data }">
-                        <span class="rounded-full px-3 py-1 text-xs font-semibold"
-                              :class="data.available ? 'bg-olive-500/15 text-olive-500' : 'bg-ink-100 text-ink-400'">
+                        <span class="inline-block whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold"
+                              :class="data.available ? 'bg-olive-500/15 text-olive-500' : 'bg-tomato-500/10 text-tomato-600'">
                             {{ data.available ? 'В продаже' : 'Нет в наличии' }}
                         </span>
-                        <div v-if="data.thirdParty" class="mt-1 text-xs text-ink-400">Сторонний</div>
                     </template>
                 </Column>
             </DataTable>

@@ -7,7 +7,8 @@ type SitemapUrl = { loc: string; changefreq?: 'daily' | 'weekly' | 'monthly'; pr
 
 export default defineEventHandler(async (): Promise<SitemapUrl[]> => {
     const cfg = useRuntimeConfig()
-    const strip = (u?: string) => String(u || '').trim().replace(/\/+$/, '').replace(/\/api$/, '')
+    // Strapi с пустым префиксом (backend/config/api.ts) — коллекции лежат в корне: /products, не /api/products.
+    const strip = (u?: string) => String(u || '').trim().replace(/\/+$/, '')
     // Внутренний адрес (если задан), публичный из runtimeConfig и тот же, что использует services/api.ts.
     const bases = [...new Set([
         strip(cfg.apiUrlInternal as string),
@@ -23,7 +24,7 @@ export default defineEventHandler(async (): Promise<SitemapUrl[]> => {
         for (const base of bases) {
             try {
                 const res = await $fetch<{ data: Array<{ slug?: string; updatedAt?: string }> }>(
-                    `${base}/api/${collection}`,
+                    `${base}/${collection}`,
                     { headers, query: { 'pagination[pageSize]': 500, 'fields[0]': 'slug', 'fields[1]': 'updatedAt' }, timeout: 8000 },
                 )
                 return res.data || []
